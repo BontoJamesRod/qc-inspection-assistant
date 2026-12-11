@@ -60,6 +60,8 @@ def show_answer_details(message: dict, index: int) -> None:
     for check in message["checks"]:
         if check["status"] != "ok":
             st.warning(f"Check citation {check['source']} p.{check['page']}: {check['note']}")
+    if message["sources"] and not message["checks"]:
+        st.caption("ℹ️ The answer has no inline citation. Check the sources below.")
     if message["sources"]:
         with st.expander(f"📄 Sources ({len(message['sources'])})"):
             for s in message["sources"]:
