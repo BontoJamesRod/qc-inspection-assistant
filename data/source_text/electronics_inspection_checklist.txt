@@ -1,0 +1,30 @@
+ELECTRONICS INSPECTION CHECKLIST - SMALL HOUSEHOLD APPLIANCES
+Sample document for a portfolio project. Fictional company: NorthStar Home Goods Co.
+Document code: QC-ELE-004, Revision 1
+
+1. SCOPE
+This checklist covers pre-shipment inspection of small household electrical appliances such as kettles, hair dryers, blenders and desk fans that plug into mains power.
+
+2. SAFETY TESTS (PERFORMED ON EVERY SAMPLE UNIT)
+2.1 Hi-pot (dielectric strength) test: Apply 1,250 V AC for Class II (double insulated) products or 1,000 V AC for Class I products between the live parts and the outer casing for 1 second. Any breakdown or flashover is a critical defect.
+2.2 Earth continuity test (Class I only): The resistance between the earth pin and any exposed metal part must be 0.1 ohm or less. A higher value is a critical defect.
+2.3 Plug and cord: The plug type must match the destination market. A wrong plug type is a major defect. A cord with damaged insulation is a critical defect.
+
+=== PAGE BREAK ===
+
+3. FUNCTION TESTS
+3.1 Power on: Every unit must power on and run in every mode for at least 5 minutes. A unit that does not power on is a major defect (a "dead on arrival" unit).
+3.2 Kettles: Must automatically switch off within 30 seconds after the water boils. Failure to switch off is a critical defect.
+3.3 Fans and blenders: Must run without abnormal noise or vibration at all speeds. Abnormal noise is a major defect.
+3.4 Heating products: Surface temperature of handles must not exceed 55 degrees Celsius during normal use. Higher temperature is a critical defect.
+
+4. MARKINGS AND LABELS
+Rating label must show voltage, frequency, power in watts, model number and manufacturer name. A missing rating label is a major defect. Missing safety certification marks required by the destination market (for example CE for Europe) are a major defect. The user manual must be included in the language of the destination market. A missing manual is a minor defect.
+
+=== PAGE BREAK ===
+
+5. COSMETIC CHECKS
+Scratches visible at arm's length on the front or top surface are a major defect. Scratches on the bottom or back that are only visible on close inspection are a minor defect. Gaps between plastic housing parts larger than 0.5 mm are a minor defect; larger than 1 mm is a major defect.
+
+6. DROP TEST (SPECIAL INSPECTION LEVEL S-2)
+Drop the product in its retail packaging from 76 cm onto a hard floor: once on a corner, three times on edges and six times on faces. After the drop test, the product must still work and the casing must not crack. A product that no longer works after the drop test is a major defect. Exposed live parts after the drop test is a critical defect.

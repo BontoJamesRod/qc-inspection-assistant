@@ -1,0 +1,44 @@
+AQL SAMPLING GUIDE FOR INSPECTORS
+Sample document for a portfolio project. Fictional company: NorthStar Apparel Co.
+Document code: QC-AQL-002, Revision 2
+
+1. WHAT IS AQL?
+AQL stands for Acceptance Quality Limit. It is the worst average defect rate that a client is willing to accept for a shipment. Instead of checking every unit, the inspector checks a random sample. The sample size and the maximum number of defects allowed depend on the lot size, the inspection level and the AQL chosen by the client.
+This guide is based on the ISO 2859-1 sampling method, simplified for internal training.
+
+2. INSPECTION LEVELS
+General Inspection Level II is the default level and is used unless the client specifies otherwise.
+Level I uses smaller samples and is used for low-risk products or suppliers with a good history.
+Level III uses larger samples and is used for high-risk products or suppliers with past quality problems.
+Special levels S-1 to S-4 are used for tests that destroy the product or take a long time, such as pull tests or drop tests.
+
+=== PAGE BREAK ===
+
+3. DEFAULT AQL VALUES
+Unless the client gives different values, NorthStar uses:
+- Critical defects: AQL 0 (no critical defects are accepted at all)
+- Major defects: AQL 2.5
+- Minor defects: AQL 4.0
+
+4. SAMPLE SIZE TABLE (GENERAL INSPECTION LEVEL II)
+Lot size 281 to 500 units: sample size 50 units. Major (AQL 2.5): accept 3, reject 4. Minor (AQL 4.0): accept 5, reject 6.
+Lot size 501 to 1,200 units: sample size 80 units. Major (AQL 2.5): accept 5, reject 6. Minor (AQL 4.0): accept 7, reject 8.
+Lot size 1,201 to 3,200 units: sample size 125 units. Major (AQL 2.5): accept 7, reject 8. Minor (AQL 4.0): accept 10, reject 11.
+Lot size 3,201 to 10,000 units: sample size 200 units. Major (AQL 2.5): accept 10, reject 11. Minor (AQL 4.0): accept 14, reject 15.
+Lot size 10,001 to 35,000 units: sample size 315 units. Major (AQL 2.5): accept 14, reject 15. Minor (AQL 4.0): accept 21, reject 22.
+
+=== PAGE BREAK ===
+
+5. HOW TO READ THE RESULT - WORKED EXAMPLE
+A shipment has 2,000 shirts. Using Level II, the lot size falls in the 1,201 to 3,200 range, so the inspector randomly selects 125 shirts.
+The inspector finds 0 critical, 6 major and 11 minor defects.
+- Critical: 0 found, 0 allowed. OK.
+- Major: 6 found, accept number is 7. OK.
+- Minor: 11 found, reject number is 11. NOT OK.
+Result: FAIL, because minor defects reached the reject number.
+
+6. HOW TO SELECT THE SAMPLE
+Cartons must be selected randomly from the whole shipment, not only from the front of the stack. Open at least the square root of the total number of cartons. Take units from the top, middle and bottom of each opened carton.
+
+7. WHEN TO ESCALATE
+If the result is FAIL, or if the inspector cannot complete the inspection (for example, less than 80% of the order is packed), the inspector must report to the operations coordinator within 2 hours of finishing.

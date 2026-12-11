@@ -1,0 +1,31 @@
+PACKAGING AND LABELING REQUIREMENTS
+Sample document for a portfolio project. Fictional client requirements used by NorthStar inspectors.
+Document code: QC-PKG-003, Revision 4
+
+1. EXPORT CARTON REQUIREMENTS
+1.1 Cartons must be double-wall corrugated board for any carton weighing more than 10 kg.
+1.2 The maximum gross weight per carton is 20 kg. Cartons heavier than 20 kg are a major defect because they create a safety risk for warehouse workers.
+1.3 Carton dimensions must be within plus or minus 1 cm of the packing list. Larger differences are a minor defect.
+1.4 Cartons must be sealed with tape in an "H" pattern on the top and bottom. Staples are not allowed on cartons for retail clients.
+
+=== PAGE BREAK ===
+
+2. SHIPPING MARKS
+Each carton must show on two sides: the purchase order (PO) number, the item number, the quantity per carton, the carton number in the format "1 of 50", the gross and net weight, and the country of origin ("Made in ..."). Missing or wrong shipping marks are a major defect, because the client's warehouse cannot receive the carton.
+
+3. BARCODES
+3.1 Every retail unit must have a barcode (EAN-13 or UPC-A) that scans correctly. The inspector must scan at least 10 units per item. A barcode that does not scan, or that scans to the wrong item number, is a major defect.
+3.2 Carton barcodes (ITF-14 or GS1-128) must also scan correctly.
+
+=== PAGE BREAK ===
+
+4. RETAIL PACKAGING (POLYBAGS AND BOXES)
+4.1 Polybags with an opening larger than 14 cm must have a suffocation warning printed in the language of the destination market and must have ventilation holes. A missing suffocation warning is a critical defect.
+4.2 Garments must be folded according to the folding instructions from the client, with the size sticker visible through the polybag.
+4.3 Retail boxes must not be crushed, torn or dirty. A crushed retail box is a major defect because the product cannot be sold in a store.
+
+5. CARTON DROP TEST
+One carton per item is dropped from a height based on its weight: 76 cm for cartons up to 10 kg, 61 cm for 10 to 20 kg. It is dropped on one corner, three edges and six faces. If any product inside is damaged, the result is a major defect and packaging must be improved before shipment.
+
+6. MOISTURE CONTROL
+For shipments by sea, the carton moisture content must be 12% or lower when measured with a moisture meter. Each carton must contain a desiccant (silica gel) pack. Cartons above 12% moisture are a major defect due to risk of mold during transport.

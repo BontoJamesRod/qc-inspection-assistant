@@ -1,0 +1,16 @@
+# Piece 1: reading PDFs
+pypdf
+# Piece 2: smart text splitting
+langchain-text-splitters
+# Piece 3: embeddings (local, free)
+sentence-transformers
+# Piece 4: vector database (local)
+chromadb
+# Piece 6: talking to the local LLM
+ollama
+# Piece 8: web interface
+streamlit
+# Settings from .env file
+python-dotenv
+# Making sample PDFs
+fpdf2

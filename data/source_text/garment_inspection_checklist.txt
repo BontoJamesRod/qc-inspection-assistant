@@ -1,0 +1,46 @@
+GARMENT INSPECTION CHECKLIST
+Sample document for a portfolio project. Fictional company: NorthStar Apparel Co.
+Document code: QC-GAR-001, Revision 3
+
+1. PURPOSE AND SCOPE
+This checklist is used by inspectors during pre-shipment inspections (PSI) of woven and knitted garments, including shirts, trousers, dresses and jackets. It defines what to check, how defects are classified, and when a shipment must be rejected.
+
+2. DEFECT CLASSIFICATION
+Every defect found is classified into one of three levels.
+Critical defect: a defect that could cause injury to the user or violates safety regulations. Examples: a broken needle or any sharp metal object inside the garment, drawstrings at the neck of children's clothing, small parts that detach easily on children's wear.
+Major defect: a defect that would likely cause the customer to return the product or makes it unfit for its purpose. Examples: open seams, holes, wrong size label, color shade clearly different between panels.
+Minor defect: a defect that does not affect use but is below the expected quality standard. Examples: untrimmed threads longer than 1 cm, slight uneven stitching, small stains that are not visible at arm's length.
+
+=== PAGE BREAK ===
+
+3. WORKMANSHIP CHECKS - SEAMS AND STITCHING
+3.1 Open seams: Any open seam or broken stitching longer than 1 cm is a major defect. Open seams of 1 cm or less in non-visible areas are a minor defect.
+3.2 Skipped stitches: Two or more consecutive skipped stitches on a visible seam is a major defect. A single skipped stitch is a minor defect.
+3.3 Stitch density: Stitches per inch (SPI) must be within plus or minus 1 of the specification on the tech pack. Main seams on shirts typically require 10 to 12 SPI.
+3.4 Thread breakage at stress points: Broken thread at stress points such as crotch seams, armholes and pocket corners is always a major defect, regardless of length.
+3.5 Untrimmed threads: Loose thread ends longer than 1 cm are a minor defect. More than 5 untrimmed threads on a single garment is treated as one major defect.
+3.6 Puckering: Seam puckering visible at arm's length is a major defect. Slight puckering visible only on close inspection is minor.
+
+=== PAGE BREAK ===
+
+4. FABRIC AND APPEARANCE CHECKS
+4.1 Holes: Any hole in the fabric, regardless of size, is a major defect.
+4.2 Stains and marks: Stains visible at arm's length (about 1 meter) in good light are a major defect. Stains visible only on close inspection are minor.
+4.3 Shading: Color difference between panels of the same garment is a major defect. Color difference between garments in the same carton is reported and checked against the approved color standard.
+4.4 Fabric weave defects: Slubs, thick yarns or missing yarns on the front of the garment are major. On the back or inside, they are minor.
+
+5. MEASUREMENTS
+Inspectors measure at least 5 pieces per size and color. Each measurement point must be within the tolerance listed on the tech pack. If no tolerance is given, use plus or minus 1 cm for lengths under 50 cm and plus or minus 1.5 cm for lengths of 50 cm or more. Any measurement out of tolerance by more than double the allowed tolerance is a major defect.
+
+=== PAGE BREAK ===
+
+6. ACCESSORIES AND TRIMS
+6.1 Zippers: Every zipper must open and close smoothly 5 times without catching. A zipper that does not work is a major defect. A zipper with sharp edges on children's wear is a critical defect.
+6.2 Buttons: Buttons must withstand a pull test of 90 Newtons for 10 seconds on children's garments. A button that detaches during the pull test on children's wear is a critical defect.
+6.3 Labels: Care labels and size labels must be present, readable and correct. A missing or wrong size label is a major defect. A missing care label is a major defect.
+
+7. RESULT DECISION
+The inspection result is PASS only if:
+- zero critical defects are found, and
+- the number of major and minor defects is within the acceptance numbers from the AQL sampling table (see document QC-AQL-002).
+If any critical defect is found, the result is FAIL immediately, and the inspector must take photos and inform the client the same day.
