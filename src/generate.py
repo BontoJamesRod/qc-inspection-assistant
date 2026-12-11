@@ -12,6 +12,7 @@ Try it:
     python src/generate.py            (asks questions in a loop)
 """
 import os
+import re
 import sys
 
 from dotenv import load_dotenv
@@ -23,31 +24,62 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
 TEMPERATURE = 0.1  # low = factual and consistent, not creative
 
+# How the model cites sources (piece 7 experiment, eval/compare_citation_styles.py):
+#   "numbered"  model writes [1], [2]; OUR code turns them into [file, p.N]
+#   "filename"  model writes [file, p.N] itself (small models often get pages wrong)
+CITATION_STYLE = os.getenv("CITATION_STYLE", "numbered")
+
 NOT_FOUND = "I couldn't find this in the documents."
 
-SYSTEM_PROMPT = f"""You are a quality-inspection assistant for inspectors and back-office staff.
+CITE_RULE = {
+    "numbered": "After each fact, cite the number of the source it came from, like [1] or [2].",
+    "filename": "After each fact, cite its source in brackets, like [garment_inspection_checklist.pdf, p.2].",
+}
+
+
+def system_prompt(style: str = CITATION_STYLE) -> str:
+    return f"""You are a quality-inspection assistant for inspectors and back-office staff.
 
 Rules:
 1. Answer ONLY using the context below. Do not use outside knowledge.
 2. If the context does not contain the answer, reply exactly: "{NOT_FOUND}"
-3. After each fact, cite its source in brackets, like [garment_inspection_checklist.pdf, p.2].
+3. {CITE_RULE[style]}
 4. Keep the answer short and clear: 1 to 4 sentences, or a short list.
 5. Use the exact numbers and defect levels from the context. Never round or guess."""
 
 
-def build_context(chunks: list[dict]) -> str:
-    """Label each chunk with its source so the model can cite it."""
-    blocks = [f"[Source: {c['source']}, p.{c['page']}]\n{c['text']}" for c in chunks]
+def build_context(chunks: list[dict], style: str = CITATION_STYLE) -> str:
+    """Label each chunk so the model can cite it."""
+    if style == "numbered":
+        blocks = [f"[{i}]\n{c['text']}" for i, c in enumerate(chunks, start=1)]
+    else:
+        blocks = [f"[Source: {c['source']}, p.{c['page']}]\n{c['text']}" for c in chunks]
     return "\n\n---\n\n".join(blocks)
 
 
-def build_messages(question: str, chunks: list[dict]) -> list[dict]:
+def build_messages(question: str, chunks: list[dict], style: str = CITATION_STYLE) -> list[dict]:
     """Put the three parts of the prompt together."""
-    user_message = f"CONTEXT:\n{build_context(chunks)}\n\nQUESTION: {question}"
+    user_message = f"CONTEXT:\n{build_context(chunks, style)}\n\nQUESTION: {question}"
     return [
-        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt(style)},
         {"role": "user", "content": user_message},
     ]
+
+
+def expand_citations(text: str, chunks: list[dict]) -> str:
+    """Turn [1], [2] into [file, p.N] using the chunks we actually sent.
+
+    The model only picks a number; the real file and page come from our
+    own data, so the model can no longer invent a page number.
+    Numbers that don't match a source are left as they are.
+    """
+    def replace(match: re.Match) -> str:
+        i = int(match.group(1))
+        if 1 <= i <= len(chunks):
+            c = chunks[i - 1]
+            return f"[{c['source']}, p.{c['page']}]"
+        return match.group(0)
+    return re.sub(r"\[(\d+)\]", replace, text)
 
 
 def call_llm(messages: list[dict]) -> str:
@@ -65,17 +97,21 @@ def call_llm(messages: list[dict]) -> str:
     raise ValueError(f"Unknown LLM_PROVIDER: {LLM_PROVIDER!r} (supported: 'ollama')")
 
 
-def answer(question: str) -> dict:
+def answer(question: str, style: str = CITATION_STYLE, top_k: int | None = None,
+           source: str | None = None) -> dict:
     """The full question-answering pipeline (Phase B).
 
     Returns {"answer": str, "chunks": list, "answered": bool}
     """
-    chunks = retrieve(question)
+    chunks = retrieve(question, source=source) if top_k is None else \
+        retrieve(question, top_k=top_k, source=source)
     # Guardrail layer 1 (piece 5): clearly off-topic, so skip the LLM
     if not is_answerable(chunks):
         return {"answer": NOT_FOUND, "chunks": [], "answered": False}
     # Guardrail layer 2: the prompt tells the model to refuse if needed
-    text = call_llm(build_messages(question, chunks))
+    text = call_llm(build_messages(question, chunks, style))
+    if style == "numbered":
+        text = expand_citations(text, chunks)
     return {"answer": text, "chunks": chunks, "answered": NOT_FOUND not in text}
 
 
