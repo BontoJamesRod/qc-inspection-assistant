@@ -13,6 +13,7 @@ from pathlib import Path
 
 import streamlit as st
 
+from agent import agent_answer
 from generate import NOT_FOUND, OLLAMA_MODEL, answer
 from retrieve import MIN_SCORE, TOP_K
 from sources import check_citations, source_list
@@ -67,6 +68,13 @@ def show_answer_details(message: dict, index: int) -> None:
             for s in message["sources"]:
                 st.markdown(f"**{s['source']}, page {s['page']}** · match {s['score']:.2f}")
                 st.caption(" ".join(s["text"].split()))
+    if message.get("trace"):
+        with st.expander(f"🔧 Tools used · {message['mode']}"):
+            for t in message["trace"]:
+                args = ", ".join(f"{k}={v}" for k, v in t["arguments"].items())
+                status = "✅" if t["ok"] else "⚠️"
+                st.markdown(f"{status} `{t['tool']}({args})`")
+                st.caption(t["result"])
     st.feedback("thumbs", key=f"feedback_{index}", on_change=save_feedback, args=(index,))
 
 
@@ -78,6 +86,9 @@ with st.sidebar:
     top_k = st.slider("Chunks to retrieve (top-k)", 1, 8, TOP_K,
                       help="More chunks = more context, but more noise.")
     doc_filter = st.selectbox("Search in", ["All documents"] + document_names())
+    use_agent = st.toggle("Use calculator tools (agent)", value=True,
+                          help="The model can call exact AQL calculators for sample sizes "
+                               "and pass/fail decisions instead of reading the table itself.")
     st.caption(f"Questions scoring below {MIN_SCORE} are refused without calling the model.")
     if st.button("Clear chat"):
         st.session_state.messages = []
@@ -103,8 +114,9 @@ for i, message in enumerate(st.session_state.messages):
 # st.empty() is a placeholder we can clear in the same run.
 hint = st.empty()
 if not st.session_state.messages:
-    hint.info("Try: *What counts as a broken seam?* · *How many shirts do I check "
-              "from an order of 2000?* · *When is a kettle a critical defect?*")
+    hint.info("Try: *What counts as a broken seam?* · *For a lot of 600 units how many "
+              "do I sample?* · *A lot of 2,000 had 0 critical, 6 major and 11 minor "
+              "defects. Does it pass?*")
 
 if question := st.chat_input("Ask a question about the inspection documents..."):
     hint.empty()
@@ -113,9 +125,12 @@ if question := st.chat_input("Ask a question about the inspection documents...")
         st.markdown(question)
 
     with st.chat_message("assistant"):
-        with st.spinner("Searching the documents..."):
+        with st.spinner("Thinking..." if use_agent else "Searching the documents..."):
             source = None if doc_filter == "All documents" else doc_filter
-            result = answer(question, top_k=top_k, source=source)
+            if use_agent:
+                result = agent_answer(question, top_k=top_k, source=source)
+            else:
+                result = answer(question, top_k=top_k, source=source)
         sources = source_list(result["chunks"]) if result["answered"] else []
         checks = check_citations(result["answer"], result["chunks"]) if result["answered"] else []
         message = {
@@ -124,7 +139,10 @@ if question := st.chat_input("Ask a question about the inspection documents...")
             "question": question,
             "sources": sources,
             "checks": checks,
-            "settings": {"top_k": top_k, "filter": doc_filter, "model": OLLAMA_MODEL},
+            "trace": result.get("trace", []),
+            "mode": result.get("mode", "rag"),
+            "settings": {"top_k": top_k, "filter": doc_filter, "model": OLLAMA_MODEL,
+                         "agent": use_agent},
         }
         st.session_state.messages.append(message)
         st.markdown(message["content"])

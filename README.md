@@ -33,10 +33,44 @@ Phase B: answer a question (src/app.py)
 | 7. Sources | `src/sources.py` | Lists the sources and checks every citation the model wrote |
 | 8. Interface | `src/app.py` | Streamlit chat with sources, citation warnings, filters and thumbs up/down feedback |
 | 9. Evaluation | `eval/run_eval.py` | Grades the system on a fixed question set and compares settings |
+| 10. Agent | `src/agent.py`, `src/tools.py` | Lets the model call exact AQL calculators for sample sizes and pass/fail decisions (see below) |
+
+## Agent with calculator tools
+
+The evaluation showed the model reading the wrong row of the AQL sample-size table (a lot of 600 units: it said 50, the table says 80). Looking up a table row and comparing counts is a job for code, not for a language model. So the model can now call tools:
+
+| Tool | What it does |
+|---|---|
+| `aql_sample_plan(lot_size)` | Exact sample size and accept/reject numbers from the AQL table |
+| `judge_inspection(lot_size, critical, major, minor)` | Exact PASS/FAIL, with the check for each defect level |
+| `search_documents(query)` | Routes the question to the RAG pipeline above |
+
+```
+question -> score check -> model picks a tool
+   calculator       -> code computes the exact answer -> model phrases it -> source added
+   search_documents -> RAG pipeline (pieces 5-7)
+   no tool          -> RAG pipeline (the model's memory is not trusted)
+```
+
+Measured on 31 answerable questions (the original 23 plus 8 new calculation questions) and 6 unanswerable ones, three runs each ([`eval/results_agent.md`](eval/results_agent.md)):
+
+| | Plain RAG | Agent |
+|---|---|---|
+| Calculation questions correct | 25–38% | **100% (8/8, every run)** |
+| Document questions correct | 91% | **91–96%** |
+| Real questions wrongly refused | 1–2 | **0** |
+| Unanswerable questions refused | 6/6 | **6/6** |
+| Average time per answer | 0.7 s | 0.9–1.0 s |
+
+Guardrails, each added because of something observed in testing:
+- **Grounded arguments.** Asked "What is a critical defect?", the model called the calculator with a lot size of 1,000 that it made up. Calculator arguments must now appear in the question, or the tool refuses and says why.
+- **Router, not a free-form agent.** Given the right passage as a tool result, the 3B model still answered "not found". Document questions are handed to the RAG pipeline, which has the tuned prompt and accurate citations.
+- **Step limit and fallback.** At most 4 tool rounds. If the model answers without any tool, the RAG pipeline answers instead.
+- **Refuse, never guess.** Lots outside the AQL table (below 281 or above 35,000 units) are refused, because the documents don't cover them. 22 offline tests in `tests/test_tools.py` cover every table boundary and the guide's worked example.
 
 ## Results
 
-Measured on 23 questions the documents answer (including questions worded differently from the documents) and 6 they don't (`eval/eval_questions.csv`). Full table: [`eval/results.md`](eval/results.md).
+Measured (before the agent was added) on 23 questions the documents answer (including questions worded differently from the documents) and 6 they don't (`eval/eval_questions.csv`). Full table: [`eval/results.md`](eval/results.md).
 
 | | First settings | Final settings |
 |---|---|---|
@@ -60,7 +94,8 @@ Ranges come from running the evaluation more than once: the model's answers vary
 
 ## Limitations and next steps
 
-- **Reasoning errors.** The remaining wrong answers happen even when the right page is retrieved. The model read the wrong row of a sampling table, picked a nearby rule instead of the one asked about, and in one manual test called a major defect "critical". A larger model (for example 7–8B, or an online model) is the next thing to test.
+- **Reasoning errors in document answers.** Table lookups are now handled by the calculator tools, but document answers can still be wrong even when the right page is retrieved: the model picked a nearby rule instead of the one asked about, and in manual tests listed major defects as "critical". A larger model (for example 7–8B, or an online model) is the next thing to test.
+- **The calculators cover one table.** They use General Inspection Level II with the default AQLs (0 / 2.5 / 4.0). Other inspection levels or client-specific AQLs would need their tables added.
 - **Grading checks that the key fact is present.** It does not catch an extra wrong claim inside an otherwise correct answer. An LLM-as-judge or human review would cover that.
 - **Small, clean documents.** The four sample PDFs are fictional, text-based and well structured. Real documents with scanned pages, tables or two columns would need OCR and table-aware parsing.
 - **Full rebuild on ingest.** Fine for a few documents (about 1 second). A large library would re-embed only the files that changed.
@@ -85,8 +120,11 @@ Other tools:
 ```powershell
 python src/retrieve.py "What counts as a broken seam?"   # see which chunks are found
 python src/sources.py "How should zippers be tested?"    # answer + sources + citation check
+python src/agent.py "For a lot of 600 units how many do I sample?"  # agent + tool trace
 python tests/test_citation_checker.py                    # offline tests
+python tests/test_tools.py                               # calculator tests
 python eval/run_eval.py                                  # full evaluation (~5 minutes)
+python eval/run_eval.py --agent                          # plain RAG vs agent
 ```
 
 Settings (chunk size, top-k, threshold, model, citation style) live in `.env`.
@@ -99,7 +137,7 @@ data/sample_docs/       the PDFs the assistant reads
 data/make_sample_pdfs.py
 src/                    the pipeline, one file per step
 eval/                   evaluation set, runner, experiments, results
-tests/                  offline tests for the citation checker
+tests/                  offline tests for the citation checker and calculators
 docs/                   screenshots
 ```
 
