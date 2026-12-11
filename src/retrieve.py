@@ -21,7 +21,7 @@ from store import get_collection
 
 load_dotenv()
 TOP_K = int(os.getenv("TOP_K", 4))
-MIN_SCORE = float(os.getenv("MIN_SCORE", 0.35))
+MIN_SCORE = float(os.getenv("MIN_SCORE", 0.30))
 
 
 def retrieve(question: str, top_k: int = TOP_K, source: str | None = None) -> list[dict]:

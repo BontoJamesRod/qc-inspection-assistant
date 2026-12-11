@@ -1,0 +1,30 @@
+id,type,question,expected_source,expected_page,must_contain,expected_answer
+1,easy,What does AQL stand for?,aql_sampling_guide.pdf,1,Acceptance Quality Limit,Acceptance Quality Limit
+2,easy,What AQL is used for major defects?,aql_sampling_guide.pdf,2,2.5,AQL 2.5
+3,easy,What AQL is used for minor defects?,aql_sampling_guide.pdf,2,4.0,AQL 4.0
+4,easy,Which inspection level is used by default?,aql_sampling_guide.pdf,1,Level II,General Inspection Level II
+5,rephrased,How many shirts do I check from an order of 2000?,aql_sampling_guide.pdf,3,125,125 shirts
+6,rephrased,For a lot of 600 units how many do I sample?,aql_sampling_guide.pdf,2,80,80 units
+7,rephrased,When must an inspector report a failed inspection?,aql_sampling_guide.pdf,3,2 hours,Within 2 hours of finishing
+8,easy,How long can an open seam be before it is a major defect?,garment_inspection_checklist.pdf,2,1 cm,Longer than 1 cm is major
+9,rephrased,What counts as a broken seam?,garment_inspection_checklist.pdf,2,1 cm,Open seam or broken stitching longer than 1 cm (major)
+10,easy,How many skipped stitches make a major defect?,garment_inspection_checklist.pdf,2,two|2,Two or more consecutive on a visible seam
+11,rephrased,Is a small hole in the fabric a big problem?,garment_inspection_checklist.pdf,3,major,Any hole is a major defect
+12,easy,How should zippers be tested?,garment_inspection_checklist.pdf,4,5,Open and close smoothly 5 times
+13,rephrased,What pull force must buttons on children's clothes withstand?,garment_inspection_checklist.pdf,4,90,90 Newtons for 10 seconds
+14,easy,What happens if a critical defect is found?,garment_inspection_checklist.pdf,4,fail,Result is FAIL immediately
+15,easy,What voltage is used for the hi-pot test on Class II products?,electronics_inspection_checklist.pdf,1,"1,250|1250","1,250 V AC"
+16,rephrased,What if the kettle doesn't turn itself off?,electronics_inspection_checklist.pdf,2,critical,Critical defect
+17,rephrased,How hot can a handle get during normal use?,electronics_inspection_checklist.pdf,2,55,55 degrees Celsius
+18,easy,From what height is the appliance drop test done?,electronics_inspection_checklist.pdf,3,76,76 cm
+19,easy,What is the maximum carton weight?,packaging_labeling_requirements.pdf,1,20,20 kg
+20,rephrased,How heavy can a shipping box be?,packaging_labeling_requirements.pdf,1,20,20 kg
+21,rephrased,Is a missing plastic bag warning serious?,packaging_labeling_requirements.pdf,3,critical,Missing suffocation warning is critical
+22,easy,What moisture level is allowed for sea shipments?,packaging_labeling_requirements.pdf,3,12,12% or lower
+23,easy,How many units must be barcode-scanned per item?,packaging_labeling_requirements.pdf,2,10,At least 10 units
+24,unanswerable,What is the inspection fee for a factory audit?,,,,(not in documents)
+25,unanswerable,How do I inspect furniture for wood cracks?,,,,(not in documents)
+26,unanswerable,What's the weather in Cebu today?,,,,(not in documents)
+27,unanswerable,How long does a lab test take?,,,,(not in documents)
+28,unanswerable,What is the warranty period for kettles?,,,,(not in documents)
+29,unanswerable,Who is the CEO of NorthStar?,,,,(not in documents)

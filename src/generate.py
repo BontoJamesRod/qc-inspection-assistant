@@ -98,7 +98,7 @@ def call_llm(messages: list[dict]) -> str:
 
 
 def answer(question: str, style: str = CITATION_STYLE, top_k: int | None = None,
-           source: str | None = None) -> dict:
+           source: str | None = None, min_score: float = MIN_SCORE) -> dict:
     """The full question-answering pipeline (Phase B).
 
     Returns {"answer": str, "chunks": list, "answered": bool}
@@ -106,7 +106,7 @@ def answer(question: str, style: str = CITATION_STYLE, top_k: int | None = None,
     chunks = retrieve(question, source=source) if top_k is None else \
         retrieve(question, top_k=top_k, source=source)
     # Guardrail layer 1 (piece 5): clearly off-topic, so skip the LLM
-    if not is_answerable(chunks):
+    if not is_answerable(chunks, min_score):
         return {"answer": NOT_FOUND, "chunks": [], "answered": False}
     # Guardrail layer 2: the prompt tells the model to refuse if needed
     text = call_llm(build_messages(question, chunks, style))
