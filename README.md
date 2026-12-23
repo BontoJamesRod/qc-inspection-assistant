@@ -34,7 +34,7 @@ Phase B: answer a question (src/app.py)
 | 8. Interface | `src/app.py` | Streamlit chat with sources, citation warnings, filters and thumbs up/down feedback |
 | 9. Evaluation | `eval/run_eval.py` | Grades the system on a fixed question set and compares settings |
 | 10. Agent | `src/agent.py`, `src/question_parser.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
-| 11. Your documents | `src/library.py` | Checks, saves and indexes PDFs added in the app |
+| 11. Your documents | `src/library.py`, `src/ocr.py` | Checks, saves and indexes PDFs added in the app, and reads scanned pages |
 
 ## Calculator tools: code decides, not the model
 
@@ -73,7 +73,23 @@ Document answers vary by about one question between runs. 35 offline tests in `t
 
 ## Your own documents
 
-Add PDFs in the sidebar and ask about them straight away. They are stored in `data/my_docs/`, which Git ignores, and never leave the computer. Damaged files, password-protected files and scans without text are refused with a reason. Uploading a file with the same name replaces the old version.
+Add PDFs in the sidebar and ask about them straight away. They are stored in `data/my_docs/`, which Git ignores, and never leave the computer. Damaged and password-protected files are refused with a reason. Uploading a file with the same name replaces the old version.
+
+**Scanned pages are read on your computer too** (OCR with [RapidOCR](https://github.com/RapidAI/RapidOCR)), at about 2 seconds a page and up to 60 scanned pages per file. Because OCR can misread a number:
+
+- An answer that cites a scanned page says so and asks you to check the original.
+- Text the reader isn't sure about becomes "(unclear)", so a sentence never looks complete when it isn't.
+- Sideways and upside-down pages are turned first. Without that, every word was right but the lines came out in reverse order. My first measurement counted words only and scored those pages 99.8%, so it now checks the order too.
+
+Measured on the sample documents turned into simulated scans ([`eval/results_ocr.md`](eval/results_ocr.md)):
+
+| Scan | Words right and in order | Numbers right |
+|---|---|---|
+| Clean, tilted 2 degrees, blurry, or 75 dpi | 99.5% or more | 178/178 |
+| Upside down or sideways | 99.8% | 178/178 |
+| 50 dpi (very low quality) | 67.9%, mostly words stuck together | 178/178 |
+
+These are simulated. Stamps, handwriting, folds and shadows weren't tested, so expect worse on real scans.
 
 ## Results
 
@@ -104,8 +120,8 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **Reasoning errors in document answers.** Table lookups are now handled by the calculator tools, but document answers can still be wrong even when the right page is retrieved: the model picked a nearby rule instead of the one asked about, and in manual tests listed major defects as "critical". A larger model (for example 7–8B, or an online model) is the next thing to test.
 - **The calculators cover one table.** They use General Inspection Level II with the default AQLs (0 / 2.5 / 4.0). Other inspection levels or client-specific AQLs would need their tables added.
 - **Grading checks that the key fact is present.** It does not catch an extra wrong claim inside an otherwise correct answer. An LLM-as-judge or human review would cover that.
-- **Small, clean documents.** The four sample PDFs are fictional, text-based and well structured. Real documents with scanned pages, tables or two columns would need OCR and table-aware parsing.
-- **Scanned PDFs need OCR first.** The app says so instead of indexing an empty file.
+- **Small, clean documents.** The four sample PDFs are fictional, text-based and well structured. Real documents with complex tables or two columns would need table-aware parsing.
+- **Scans were only tested with simulated pages.** Handwriting isn't supported, and a rebuild with `ingest.py` reads every scan again.
 - **English wording only for counts.** The number rules know "critical", "major" and "minor". Other wording gets a question back, not a guess.
 
 ## Run it
@@ -133,6 +149,8 @@ python tests/test_citation_checker.py                    # offline tests
 python tests/test_tools.py                               # calculator tests
 python tests/test_agent.py                               # pass/fail wording tests
 python tests/test_library.py                             # adding and removing PDFs
+python tests/test_ocr.py                                 # reading scanned pages
+python eval/run_ocr.py                                   # scan accuracy, a few minutes
 python eval/run_eval.py                                  # full evaluation (~5 minutes)
 python eval/run_eval.py --agent                          # plain RAG vs agent
 ```

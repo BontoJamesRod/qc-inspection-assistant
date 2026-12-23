@@ -4,8 +4,8 @@ Run on 2026-12-23 with `llama3.2:3b` (local). 31 answerable (8 of them calculati
 
 | Setup | Pipeline | Chunk size | Top-k | Min score | Retrieval hit | Correct answer | Document Qs correct | Calculation Qs correct | False refusals | Unanswerable refused | Citations all OK | Avg time |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Plain RAG | rag | 500 | 4 | 0.3 | 28/31 (90%) | 24/31 (77%) | 21/23 (91%) | 3/8 (38%) | 1 | 6/6 (100%) | 28/30 (93%) | 0.7s |
-| **Agent (RAG + AQL tools)** | agent | 500 | 4 | 0.3 | 29/31 (94%) | 30/31 (97%) | 22/23 (96%) | 8/8 (100%) | 0 | 6/6 (100%) | 31/31 (100%) | 0.4s |
+| Plain RAG | rag | 500 | 4 | 0.3 | 28/31 (90%) | 23/31 (74%) | 21/23 (91%) | 2/8 (25%) | 0 | 6/6 (100%) | 25/31 (81%) | 0.7s |
+| **Agent (RAG + AQL tools)** | agent | 500 | 4 | 0.3 | 29/31 (94%) | 30/31 (97%) | 22/23 (96%) | 8/8 (100%) | 0 | 6/6 (100%) | 31/31 (100%) | 0.5s |
 
 ## Agent: questions not answered correctly
 

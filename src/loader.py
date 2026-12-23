@@ -18,6 +18,7 @@ from pypdf.errors import PyPdfError
 DOCS_DIR = Path(__file__).resolve().parent.parent / "data" / "sample_docs"
 # Your own PDFs, added in the app. Ignored by Git, so they are never pushed.
 MY_DOCS_DIR = DOCS_DIR.parent / "my_docs"
+MIN_TEXT = 50    # characters; a page with less text than this and a picture is treated as a scan
 
 
 def clean_text(text: str) -> str:
@@ -26,21 +27,39 @@ def clean_text(text: str) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def load_pdf(pdf_path: Path) -> list[dict]:
-    """Read one PDF and return a list of page records."""
+def is_scan(page, text: str) -> bool:
+    """A picture with no text, or only a short stamp such as "Scanned with ..."."""
+    return len(text) < MIN_TEXT and len(page.images.keys()) > 0
+
+
+def scanned_pages(reader: PdfReader) -> list[int]:
+    return [n for n, page in enumerate(reader.pages, start=1)
+            if is_scan(page, clean_text(page.extract_text() or ""))]
+
+
+def load_pdf(pdf_path: Path, progress=None) -> list[dict]:
+    """Read one PDF and return a list of page records. Scanned pages are read with OCR."""
     reader = PdfReader(pdf_path)
+    numbers = scanned_pages(reader)
+    scans = {}
+    if numbers:
+        from ocr import read_scans      # only loaded when a document needs it
+        scans = read_scans(pdf_path, numbers, progress)
     pages = []
     # enumerate(..., start=1) because people count pages from 1, not 0
     for page_number, page in enumerate(reader.pages, start=1):
-        text = clean_text(page.extract_text() or "")
+        scan = scans.get(page_number)
+        text = scan["text"] if scan else clean_text(page.extract_text() or "")
         if not text:
-            # Scanned images have no text layer; skip them (and say so)
+            # Blank, or a scan with nothing readable: skip it (and say so)
             print(f"  warning: no text found on {pdf_path.name} page {page_number}")
             continue
         pages.append({
             "text": text,
             "source": pdf_path.name,
             "page": page_number,
+            "scanned": bool(scan),
+            "unclear": scan["unclear"] if scan else 0,
         })
     return pages
 

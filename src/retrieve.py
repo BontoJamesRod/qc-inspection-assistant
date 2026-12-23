@@ -48,6 +48,7 @@ def retrieve(question: str, top_k: int = TOP_K, source: str | None = None) -> li
             "text": text,
             "source": meta["source"],
             "page": meta["page"],
+            "scanned": meta.get("scanned", False),     # not saved by older versions
             # ChromaDB returns cosine DISTANCE (0 = identical);
             # 1 - distance turns it back into similarity (1 = identical)
             "score": round(1 - distance, 3),

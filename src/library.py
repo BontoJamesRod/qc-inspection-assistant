@@ -13,11 +13,12 @@ from pypdf.errors import PyPdfError
 
 from chunker import chunk_pages
 from embedder import embed_texts
-from loader import DOCS_DIR, MY_DOCS_DIR, load_pdf
+from loader import DOCS_DIR, MY_DOCS_DIR, load_pdf, scanned_pages
 from store import delete_document, replace_document
 
 MAX_MB = 25
 MAX_PAGES = 300
+MAX_SCANNED_PAGES = 60     # reading a scan takes about 2 seconds a page
 
 
 class DocumentError(ValueError):
@@ -32,8 +33,10 @@ def safe_name(name: str) -> str:
     return f"{stem[:80] or 'document'}.pdf"
 
 
-def add_document(name: str, data: bytes) -> dict:
-    """Save and index one PDF. Returns {"source", "pages", "skipped"}."""
+def add_document(name: str, data: bytes, progress=None) -> dict:
+    """Save and index one PDF. Returns {"source", "pages", "skipped", "scanned", "unclear"}.
+
+    progress(done, total) is called while scanned pages are read."""
     source = safe_name(name)
     if (DOCS_DIR / source).exists():
         raise DocumentError(f"{source} has the same name as a sample document. Rename the file and try again.")
@@ -44,29 +47,36 @@ def add_document(name: str, data: bytes) -> dict:
         if reader.is_encrypted and not reader.decrypt(""):
             raise DocumentError(f"{source} needs a password. Save a copy without one and try again.")
         total = len(reader.pages)
+        n_scans = len(scanned_pages(reader)) if total <= MAX_PAGES else 0
     except (PyPdfError, OSError, ValueError, KeyError) as e:
         if isinstance(e, DocumentError):
             raise
         raise DocumentError(f"{source} can't be read. It may be damaged, or not really a PDF.") from e
     if total > MAX_PAGES:
         raise DocumentError(f"{source} has {total} pages. The limit is {MAX_PAGES}.")
+    if n_scans > MAX_SCANNED_PAGES:
+        raise DocumentError(f"{source} has {n_scans} scanned pages. The limit is {MAX_SCANNED_PAGES}, because "
+                            "reading scans is slow. Split the file and add the parts.")
 
     MY_DOCS_DIR.mkdir(parents=True, exist_ok=True)
     draft = MY_DOCS_DIR / f"{source}.part"       # the old version stays until the new one works
     draft.write_bytes(data)
     try:
-        pages = [{**p, "source": source} for p in load_pdf(draft)]
+        pages = [{**p, "source": source} for p in load_pdf(draft, progress)]
         if not pages:
-            raise DocumentError(f"{source} has no text to read. It is probably a scan, which needs OCR first.")
+            raise DocumentError(f"{source} has no text that can be read. The pages may be blank, or the scan too unclear.")
         chunks = chunk_pages(pages)
         vectors = embed_texts([c["text"] for c in chunks])
         replace_document(source, chunks, vectors)
         draft.replace(MY_DOCS_DIR / source)
-    except (PyPdfError, KeyError) as e:
+    except DocumentError:
+        raise
+    except (PyPdfError, KeyError, ValueError) as e:
         raise DocumentError(f"{source} can't be read. It may be damaged.") from e
     finally:
         draft.unlink(missing_ok=True)
-    return {"source": source, "pages": len(pages), "skipped": total - len(pages)}
+    return {"source": source, "pages": len(pages), "skipped": total - len(pages),
+            "scanned": sum(p["scanned"] for p in pages), "unclear": sum(p["unclear"] for p in pages)}
 
 
 def my_documents() -> list[str]:

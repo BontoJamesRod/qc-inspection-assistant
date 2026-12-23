@@ -101,7 +101,8 @@ def source_list(chunks: list[dict]) -> list[dict]:
         key = (c["source"], c["page"])
         if key not in seen or c["score"] > seen[key]["score"]:
             seen[key] = {"source": c["source"], "page": c["page"],
-                         "score": c["score"], "text": c["text"]}
+                         "score": c["score"], "text": c["text"],
+                         "scanned": c.get("scanned", False)}
     return sorted(seen.values(), key=lambda s: s["score"], reverse=True)
 
 

@@ -22,3 +22,4 @@ jobs:
       - run: python tests/test_citation_checker.py
       - run: python tests/test_agent.py
       - run: python tests/test_library.py
+      - run: python tests/test_ocr.py

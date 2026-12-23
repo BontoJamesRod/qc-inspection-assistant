@@ -52,6 +52,7 @@ def chunk_pages(pages: list[dict], chunk_size: int = CHUNK_SIZE,
                 "text": piece,
                 "source": page["source"],
                 "page": page["page"],
+                "scanned": page.get("scanned", False),
             })
     return chunks
 

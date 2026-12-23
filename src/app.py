@@ -17,7 +17,7 @@ import streamlit as st
 
 from agent import agent_answer
 from generate import NOT_FOUND, OLLAMA_MODEL, answer
-from library import MAX_MB, DocumentError, add_document, my_documents, remove_document
+from library import MAX_MB, MAX_SCANNED_PAGES, DocumentError, add_document, my_documents, remove_document
 from retrieve import MIN_SCORE, TOP_K
 from sources import check_citations, source_list
 from store import get_collection
@@ -49,16 +49,36 @@ def ask(question: str, top_k: int, source: str | None, use_agent: bool) -> dict:
     return {"answer": f"⚠️ {problem}", "chunks": [], "answered": False, "mode": "error"}
 
 
+def plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
+
+
+def upload_note(r: dict) -> str:
+    """What the user should know about a document that was just added."""
+    note = f"Added {r['source']} ({plural(r['pages'], 'page')})."
+    if r["scanned"]:
+        note += f" Read from a scan: {plural(r['scanned'], 'page')}. Check important numbers against the original."
+    if r["unclear"]:
+        note += f" {plural(r['unclear'], 'piece')} of text couldn't be read clearly."
+    if r["skipped"]:
+        note += f" Skipped because nothing could be read: {plural(r['skipped'], 'page')}."
+    return note
+
+
 def upload_documents() -> None:
     """Add every file the user picked. One bad file doesn't stop the others."""
     results = []
+    bar = st.empty()
+
+    def progress(done: int, total: int) -> None:
+        bar.progress(done / total, text=f"Reading scanned pages: {done} of {total}")
+
     for f in st.session_state.get(f"upload_{st.session_state.upload_round}") or []:
         try:
-            r = add_document(f.name, f.getvalue())
-            note = f" {r['skipped']} pages had no text and were skipped." if r["skipped"] else ""
-            results.append(("ok", f"Added {r['source']} ({r['pages']} page{'' if r['pages'] == 1 else 's'}).{note}"))
+            results.append(("ok", upload_note(add_document(f.name, f.getvalue(), progress))))
         except DocumentError as e:
             results.append(("error", str(e)))
+    bar.empty()
     st.session_state.upload_results = results
     st.session_state.upload_round += 1          # empties the upload box
 
@@ -93,10 +113,17 @@ def show_answer_details(message: dict, index: int) -> None:
             st.warning(f"Check citation {check['source']} p.{check['page']}: {check['note']}")
     if message["sources"] and not message["checks"]:
         st.caption("ℹ️ The answer has no inline citation. Check the sources below.")
+    # Warn about cited pages only; without citations, about every page the answer was built from
+    cited = {(c["source"], c["page"]) for c in message["checks"]}
+    scans = [f"{s['source']} p.{s['page']}" for s in message["sources"]
+             if s["scanned"] and (not cited or (s["source"], s["page"]) in cited)]
+    if scans:
+        st.warning(f"Read from a scan: {', '.join(scans)}. Check numbers against the original page.")
     if message["sources"]:
         with st.expander(f"📄 Sources ({len(message['sources'])})"):
             for s in message["sources"]:
-                st.markdown(f"**{s['source']}, page {s['page']}** · match {s['score']:.2f}")
+                st.markdown(f"**{s['source']}, page {s['page']}** · match {s['score']:.2f}"
+                            + (" · read from a scan" if s["scanned"] else ""))
                 st.caption(" ".join(s["text"].split()))
     if message.get("trace"):
         with st.expander(f"🔧 Tools used · {message['mode']}"):
@@ -139,7 +166,8 @@ with st.sidebar:
     st.header("📚 Your documents")
     st.file_uploader("Add PDFs", type="pdf", accept_multiple_files=True,
                      key=f"upload_{st.session_state.upload_round}", on_change=upload_documents,
-                     help=f"Text PDFs up to {MAX_MB} MB. They stay on this computer.")
+                     help=f"PDFs up to {MAX_MB} MB, with text or up to {MAX_SCANNED_PAGES} scanned pages."
+                          " They stay on this computer.")
     for kind, text in st.session_state.upload_results:
         (st.success if kind == "ok" else st.error)(text)
     for name in my_documents():

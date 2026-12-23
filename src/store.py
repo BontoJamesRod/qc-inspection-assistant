@@ -4,7 +4,7 @@ Each saved record holds:
     id        "garment_inspection_checklist_p2_c1"
     document  the chunk text
     embedding the 384 numbers from piece 3
-    metadata  {"source": "garment_inspection_checklist.pdf", "page": 2}
+    metadata  {"source": "garment_inspection_checklist.pdf", "page": 2, "scanned": False}
 
 ChromaDB saves everything in the chroma_db/ folder, so the data survives
 restarts and we don't have to re-embed every time the app starts.
@@ -39,6 +39,10 @@ def get_collection():
     )
 
 
+def metadata(chunk: dict) -> dict:
+    return {"source": chunk["source"], "page": chunk["page"], "scanned": chunk.get("scanned", False)}
+
+
 def replace_document(source: str, chunks: list[dict], vectors: list[list[float]]) -> None:
     """Add one document, or swap in its new version, without touching the others."""
     delete_document(source)
@@ -47,7 +51,7 @@ def replace_document(source: str, chunks: list[dict], vectors: list[list[float]]
             ids=[c["id"] for c in chunks],
             documents=[c["text"] for c in chunks],
             embeddings=vectors,
-            metadatas=[{"source": c["source"], "page": c["page"]} for c in chunks],
+            metadatas=[metadata(c) for c in chunks],
         )
 
 
@@ -69,6 +73,6 @@ def rebuild_collection(chunks: list[dict], vectors: list[list[float]]):
         ids=[c["id"] for c in chunks],
         documents=[c["text"] for c in chunks],
         embeddings=vectors,
-        metadatas=[{"source": c["source"], "page": c["page"]} for c in chunks],
+        metadatas=[metadata(c) for c in chunks],
     )
     return collection
