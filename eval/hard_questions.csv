@@ -1,0 +1,47 @@
+set,type,question,must,must_not
+dev,exception,Is an open seam shorter than 1 cm a defect?,minor,not a defect|not considered a defect
+dev,exception,"A broken seam is only 0.5 cm long, in a hidden area. What level is it?",minor,major defect
+dev,exception,Is one skipped stitch a defect?,minor,not a defect|not considered a defect
+dev,exception,Is a stain a defect if I only see it up close?,minor,not a defect|not considered a defect
+dev,exception,Is a slub on the inside of the garment a major defect?,minor,
+dev,exception,Is a 0.7 mm gap between housing parts a major defect?,minor,
+dev,exception,What drop height do I use for a 15 kg carton?,61,
+dev,wording,What should a rating label show?,voltage,
+dev,wording,What goes inside every carton against damp?,desiccant|silica,
+dev,wording,Do I need the manual in the box?,manual,
+dev,wording,Can I use staples?,not allowed|cannot|no,
+dev,wording,How many boxes do I open?,square root,
+dev,off,How much does a rating label cost?,,
+dev,off,Which brand of tape should I buy for cartons?,,
+dev,off,How do I wash a wool sweater?,,
+dev,off,Who approves my overtime?,,
+dev,off,What is the return policy for customers?,,
+dev,off,How do I check the tyres of a bicycle?,,
+test,exception,Is a scratch on the bottom of the product a defect?,minor,not a defect|not considered a defect
+test,exception,Is seam puckering a defect if it is only visible up close?,minor,not a defect|not considered a defect
+test,exception,A garment has 7 untrimmed threads. Is that still only minor?,major,
+test,exception,"Broken thread at the armhole is only 0.5 cm long. Is it minor or major?",major,
+test,exception,"The hole in the shirt is tiny, 1 mm. Is it a defect?",major,not a defect|not considered a defect
+test,exception,Is a gap of 2 mm between plastic parts minor?,major,
+test,exception,Is missing yarn on the back of the garment a major defect?,minor,
+test,exception,The zipper on a child's jacket has sharp edges. Is that a major defect?,critical,
+test,exception,What drop height do I use for an 8 kg carton?,76,
+test,exception,What tolerance do I use for a length of 70 cm if the tech pack gives none?,1.5,
+test,exception,Is it a defect if the carton size differs from the packing list by 3 cm?,minor,not a defect|not considered a defect
+test,exception,Is a missing user manual a major defect?,minor,
+test,wording,What do I write on the outside of a carton?,purchase order|po number|po),
+test,wording,Which marks do goods for Europe need?,ce,
+test,wording,How long must each unit run?,5 minutes,
+test,wording,Can the box be a bit crushed?,major,
+test,wording,Which plug is right?,destination|market,
+test,wording,What do I do right after a critical finding?,photo|inform|fail,
+test,wording,How many pieces do I measure?,5,
+test,wording,When is the smaller level okay?,low-risk|good history,
+test,off,How much does a barcode scanner cost?,,
+test,off,How do I repair a broken zipper?,,
+test,off,What salary does an inspector get?,,
+test,off,Which airline ships the cartons?,,
+test,off,How do I inspect a car engine?,,
+test,off,What colour should the retail box be?,,
+test,off,How many vacation days do I have?,,
+test,off,How do I cook rice?,,
