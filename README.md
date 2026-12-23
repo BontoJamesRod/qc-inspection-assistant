@@ -58,18 +58,18 @@ anything else                             -> score check -> RAG pipeline (pieces
 - **Code writes the answer**, so it can't contradict the calculation.
 - **Unclear means ask.** Two possible lot sizes, two counts for one level, another AQL or inspection level, or a lot outside 281 to 35,000 units: it says so and gives no verdict. A level with no count is taken as 0, and the answer says that.
 
-Measured on 31 answerable questions (8 of them calculations) and 6 unanswerable ones ([`eval/results_agent.md`](eval/results_agent.md), one run on 2026-12-23):
+Measured on 31 answerable questions (8 of them calculations) and 6 unanswerable ones ([`eval/results_agent.md`](eval/results_agent.md), three runs on 2026-12-23; the file shows the last one):
 
 | | Plain RAG | With calculators |
 |---|---|---|
-| Calculation questions correct | 38% | **100% (8/8)** |
+| Calculation questions correct | 25 to 50% | **100% (8/8)** |
 | Document questions correct | 91% | **96%** |
-| Real questions wrongly refused | 1 | **0** |
+| Real questions wrongly refused | 0 to 1 | **0** |
 | Unanswerable questions refused | 6/6 | **6/6** |
-| Answers with every citation correct | 93% | **100% (31/31)** |
+| Answers with every citation correct | 80 to 93% | **94 to 100% (29 to 31 of 31)** |
 | Average time per answer | 0.7 s | **0.4 s** |
 
-Document answers vary by about one question between runs. 35 offline tests in `tests/test_agent.py` keep every wording that has gone wrong before.
+The model's wording changes between runs, so the table gives the range. 35 offline tests in `tests/test_agent.py` keep every wording that has gone wrong before.
 
 ## Your own documents
 
