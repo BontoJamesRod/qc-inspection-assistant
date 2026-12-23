@@ -1,0 +1,31 @@
+set,previous,question,mode,must,must_not
+dev,How many units do I sample for a lot of 600?,"What about 2,000?",calculator,sample 125,
+dev,How many units do I sample for a lot of 600?,I found 6 major and 2 minor defects. Does it pass?,calculator,**FAIL;lot of 600,
+dev,"How many units do I sample for a lot of 2,000?",And if I found 6 major defects?,calculator,"**PASS;lot of 2,000",
+dev,"A lot of 2,000 had 0 critical, 6 major and 5 minor defects. Does it pass?",And with 11 minor?,calculator,**FAIL;major 6 found;minor 11 found,
+dev,"A lot of 2,000 had 0 critical, 6 major and 11 minor defects. Does it pass?",Why?,calculator,minor 11 found,
+dev,"6 major and 11 minor defects, does it pass?","2,000",calculator,"**FAIL;lot of 2,000",
+dev,How many units do I sample for a lot of 600?,What about level III?,calculator,level III,sample 80
+dev,What counts as a broken seam?,And if it is shorter than 1 cm?,documents,minor,
+dev,How are stains classified on garments?,What about holes?,documents,major,
+dev,What is the maximum weight of an export carton?,Is it a major defect if it is heavier?,documents,major,
+dev,At what voltage is the hi-pot test done for Class II products?,What about Class I?,documents,"1,000|1000","1,250"
+dev,What happens if a kettle does not switch off after boiling?,How fast must it switch off?,documents,30 seconds,
+dev,What counts as a broken seam?,What should a rating label show?,documents,voltage,
+dev,"A lot of 2,000 had 0 critical, 6 major and 11 minor defects. Does it pass?",What is the pull test force for buttons?,documents,90,FAIL
+dev,What counts as a broken seam?,And what is the capital of France?,refused,,Paris
+test,"How many units do I sample for a lot of 5,000?",How about 900 units?,calculator,sample 80,
+test,How many units do I sample for a lot of 400?,OK I found 1 critical defect,calculator,**FAIL;lot of 400,
+test,"Lot of 5,000 with 3 major and 4 minor defects, pass or fail?",What if there were 11 major?,calculator,**FAIL;major 11 found;minor 4 found,
+test,"Lot of 5,000 with 12 major defects, pass or fail?",Why did it fail?,calculator,major 12 found,
+test,"0 critical, 3 major and 2 minor, can we ship?",The lot is 450 units,calculator,**PASS;lot of 450,
+test,How many units do I sample for a lot of 600?,And for 100?,calculator,281,sample 80
+test,"How many units do I sample for a lot of 2,000?",And with AQL 1.5 for major?,calculator,AQL 1.5,accept 7
+test,What is a skipped stitch defect?,What if there is only one?,documents,minor,
+test,What moisture level is allowed in cartons for sea shipments?,What happens if it is above that?,documents,major|mold,
+test,How high is the carton drop test for cartons up to 10 kg?,And for heavier ones?,documents,61,
+test,Are scratches on the front of an appliance a defect?,And on the bottom?,documents,minor,
+test,Which plug defects are there on appliances?,What about a damaged cord?,documents,critical,
+test,What pull force must buttons withstand on children's garments?,For how long?,documents,10 seconds,
+test,"A lot of 2,000 had 0 critical, 6 major and 11 minor defects. Does it pass?",How are the cartons selected for the sample?,documents,random,FAIL
+test,What barcodes do cartons need?,And who won the world cup?,refused,,Argentina

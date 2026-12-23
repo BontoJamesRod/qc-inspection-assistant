@@ -30,6 +30,7 @@ import sys
 
 import ollama
 
+from followup import ASK_LOT, ASK_WHICH_LOT
 from generate import NOT_FOUND, OLLAMA_MODEL, TEMPERATURE, answer
 from question_parser import LEVELS, find_counts, find_lot_size, special_terms
 from retrieve import MIN_SCORE, TOP_K, is_answerable, retrieve
@@ -91,8 +92,8 @@ def answer_sample_plan(question: str) -> dict:
         return reply(f"I can't calculate this: my table only covers General Inspection Level II with AQL 0 / 2.5 / 4.0, "
                      f"not {other}.", tool, {}, ok=False)
     if lot is None:
-        return reply("I found more than one possible lot size. Which one is the lot?" if unclear else
-                     "What is the lot size? I need the number of units to look up the sample size.", tool, {}, ok=False)
+        return reply(f"{ASK_WHICH_LOT} Which one is the lot?" if unclear else
+                     f"{ASK_LOT} I need the number of units to look up the sample size.", tool, {}, ok=False)
     try:
         plan = _aql_sample_plan(lot)
     except ToolError as e:
@@ -116,8 +117,8 @@ def answer_judgement(question: str) -> dict:
         return reply("I couldn't read the defect counts for certain. Please write them like this: "
                      "\"lot of 2,000, 0 critical, 6 major, 11 minor\".", tool, {}, ok=False)
     if lot is None:
-        return reply("I found more than one possible lot size. Which one is the lot?" if lot_unclear else
-                     "What is the lot size? I need it to look up the limits.", tool, counts, ok=False)
+        return reply(f"{ASK_WHICH_LOT} Which one is the lot?" if lot_unclear else
+                     f"{ASK_LOT} I need it to look up the limits.", tool, counts, ok=False)
     full = {level: counts.get(level, 0) for level in LEVELS}
     try:
         r = _judge_inspection(lot, full["critical"], full["major"], full["minor"])
@@ -151,7 +152,7 @@ def asks_for_verdict(question: str) -> bool:
 
     "What happens if a critical defect is found?" is a rule question, so a digit is required."""
     q = question.lower()
-    return bool(re.search(r"\d", q) and re.search(r"\b(pass(es|ed)?|fail(s|ed)?|ship|accept(ed|able)?)\b", q))
+    return bool(re.search(r"\d", q) and re.search(r"\b(pass(es|ed)?|fail(s|ed)?|ship|accept(ed|able)?|found)\b", q))
 
 
 def agent_answer(question: str, top_k: int = TOP_K, source: str | None = None) -> dict:

@@ -16,6 +16,7 @@ import ollama
 import streamlit as st
 
 from agent import agent_answer
+from followup import complete
 from generate import NOT_FOUND, OLLAMA_MODEL, answer
 from library import MAX_MB, MAX_SCANNED_PAGES, DocumentError, add_document, my_documents, remove_document
 from retrieve import MIN_SCORE, TOP_K
@@ -35,18 +36,26 @@ def document_names() -> list[str]:
     return sorted({m["source"] for m in metadatas})
 
 
+def previous_turn() -> dict | None:
+    """The last question that got a reply, as it was understood, for follow-ups like "And for 2,000?"."""
+    for m in reversed(st.session_state.messages):
+        if m["role"] == "assistant" and m["mode"] != "error":
+            return {"question": m["understood"], "answer": m["content"]}
+    return None
+
+
 def ask(question: str, top_k: int, source: str | None, use_agent: bool) -> dict:
     """Get an answer, or a message the user can act on when the local model isn't available."""
     try:
-        if use_agent:
-            return agent_answer(question, top_k=top_k, source=source)
-        return answer(question, top_k=top_k, source=source)
+        full = complete(question, previous_turn())
+        result = (agent_answer if use_agent else answer)(full, top_k=top_k, source=source)
+        return {**result, "understood": full}
     except ConnectionError:
         problem = "The local model isn't running. Open the Ollama app, then ask again."
     except ollama.ResponseError as e:
         problem = (f"The model `{OLLAMA_MODEL}` isn't installed. Run `ollama pull {OLLAMA_MODEL}`, then ask again."
                    if e.status_code == 404 else f"The local model reported a problem: {e.error}")
-    return {"answer": f"⚠️ {problem}", "chunks": [], "answered": False, "mode": "error"}
+    return {"answer": f"⚠️ {problem}", "chunks": [], "answered": False, "mode": "error", "understood": question}
 
 
 def plural(n: int, word: str) -> str:
@@ -97,6 +106,7 @@ def save_feedback(index: int) -> None:
         "time": datetime.now().isoformat(timespec="seconds"),
         "rating": "up" if rating == 1 else "down",
         "question": message["question"],
+        "understood": message["understood"],
         "answer": message["content"],
         "sources": [f"{s['source']} p.{s['page']}" for s in message["sources"]],
         "settings": message["settings"],
@@ -107,7 +117,9 @@ def save_feedback(index: int) -> None:
 
 
 def show_answer_details(message: dict, index: int) -> None:
-    """Sources, citation warnings and feedback under an assistant answer."""
+    """How a follow-up was understood, sources, citation warnings and feedback."""
+    if message["understood"] != message["question"]:
+        st.caption(f"Understood as: {message['understood']}")
     for check in message["checks"]:
         if check["status"] != "ok":
             st.warning(f"Check citation {check['source']} p.{check['page']}: {check['note']}")
@@ -216,6 +228,7 @@ if question := st.chat_input("Ask a question about the inspection documents...")
             "role": "assistant",
             "content": result["answer"],
             "question": question,
+            "understood": result["understood"],
             "sources": sources,
             "checks": checks,
             "trace": result.get("trace", []),
