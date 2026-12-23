@@ -36,6 +36,7 @@ Phase B: answer a question (src/app.py)
 | 10. Agent | `src/agent.py`, `src/question_parser.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
 | 11. Your documents | `src/library.py`, `src/ocr.py` | Checks, saves and indexes PDFs added in the app, and reads scanned pages |
 | 12. Follow-ups | `src/followup.py` | Turns "What about 2,000?" into a complete question (see below) |
+| 13. Whole rule | `src/rules.py` | Quotes the exact rule when an answer leaves part of it out (see below) |
 
 ## Calculator tools: code decides, not the model
 
@@ -86,6 +87,19 @@ The model's wording changes between runs, so the table gives the range. 35 offli
 
 The miss: "And for heavier ones?" after a drop test question lost the drop test. Only the last question is remembered, not the whole chat.
 
+## When an answer skips the exception
+
+Asked "Is a seam considered broken if it is shorter than 1 cm?", the model says no and stops, although the same rule calls it a minor defect in hidden areas. Two prompts that told it to read further made its other answers worse (22 of 24 correct fell to 17 and 20), so code does it: `src/rules.py` finds the numbered rule the question is about and shows its exact text under the answer when the answer skips one of its levels or limits.
+
+| 28 held-back questions ([`eval/hard_questions.csv`](eval/hard_questions.csv), 3 runs) | Before | After |
+|---|---|---|
+| Exceptions: the model's answer is right | 9-10 of 12 | 10 of 12 |
+| Exceptions: right, or the rule is quoted under it | not shown | **12 of 12** |
+| Unusual wording: answered | 7 of 8 | 7 of 8 |
+| Not in the documents: refused | 8 of 8 | 8 of 8 |
+
+The model itself is not better: it still called a missing manual a major defect in every run, above a quoted rule that says minor. The quote also appears under some answers that were already right.
+
 ## Your own documents
 
 Add PDFs in the sidebar and ask about them straight away. They are stored in `data/my_docs/`, which Git ignores, and never leave the computer. Damaged and password-protected files are refused with a reason. Uploading a file with the same name replaces the old version.
@@ -126,7 +140,7 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **Local model, no API key.** `llama3.2:3b` through Ollama runs on a laptop GPU (RTX 3050, 4 GB). Company documents never leave the machine. The LLM call sits in one function (`call_llm`), so an online model can be added without touching the rest.
 - **Chunk size 500, not 800.** Both kept every key rule intact, but 500 raised citation accuracy from about 70% to about 95%: smaller chunks make each numbered source more specific. Anything over the embedding model's 256-token limit would be silently cut off, so very large chunks were never an option.
 - **Numbered citations.** Asked to write `[file.pdf, p.2]` itself, the 3B model often invented page numbers, for example citing page 3 because a section heading said "3.". Now the model only writes `[1]` or `[2]`, and code fills in the real file and page from the retrieved data. Citations with every page correct went from 32–41% to 91–96%.
-- **Two-layer refusal.** A similarity threshold (0.30) blocks clearly off-topic questions without calling the LLM. Some questions look related but aren't covered (for example "What is the inspection fee for a factory audit?"), and the prompt rule catches those. The threshold was first set at 0.35 from 10 questions. The larger evaluation found a real question scoring 0.32, so it was lowered, and off-topic questions were still all refused.
+- **Two-layer refusal.** A similarity threshold (0.30) blocks clearly off-topic questions without calling the LLM. Some questions look related but aren't covered (for example "What is the inspection fee for a factory audit?"), and the prompt rule catches those. Just below it (0.20 to 0.30), a question still counts if the best passage has all its key words, which lets "What should a rating label show?" (0.284) through but not "How long does a lab test take?" (0.292). The threshold was first set at 0.35 from 10 questions. The larger evaluation found a real question scoring 0.32, so it was lowered, and off-topic questions were still all refused.
 - **Citation checker.** Every inline citation is checked: was that page actually retrieved, and do the numbers in the sentence appear on it? Wrong citations are shown to the user as warnings that point to the right page, instead of being hidden. 14 offline tests.
 - **Feedback loop.** Thumbs up/down in the app are saved with the question, answer and sources (`feedback/feedback.jsonl`). Thumbs-down answers are candidates for new evaluation questions.
 
@@ -136,8 +150,8 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **The calculators cover one table.** They use General Inspection Level II with the default AQLs (0 / 2.5 / 4.0). Other inspection levels or client-specific AQLs would need their tables added.
 - **Grading checks that the key fact is present.** It does not catch an extra wrong claim inside an otherwise correct answer. An LLM-as-judge or human review would cover that.
 - **Small, clean documents.** The four sample PDFs are fictional, text-based and well structured. Real documents with complex tables or two columns would need table-aware parsing.
-- **The small model can miss an exception.** Asked if a seam shorter than 1 cm is a defect, it sometimes says no, although the checklist calls it minor in hidden areas. Open the source under the answer when it matters.
-- **The 0.30 score limit refuses some real questions.** "What should a rating label show?" scores 0.284 and is refused; "must" instead of "should" works.
+- **The small model can miss an exception or get a level wrong.** The quoted rule under the answer is the part to trust. It needs numbered rules ("3.1 ..."), so documents without them get no quote.
+- **Unusual wording can still be refused.** The key word check fixed the one known case, but changed nothing in the held-back questions.
 - **Scans were only tested with simulated pages.** Handwriting isn't supported, and a rebuild with `ingest.py` reads every scan again.
 - **English wording only for counts.** The number rules know "critical", "major" and "minor". Other wording gets a question back, not a guess.
 
@@ -162,14 +176,9 @@ Other tools:
 python src/retrieve.py "What counts as a broken seam?"   # see which chunks are found
 python src/sources.py "How should zippers be tested?"    # answer + sources + citation check
 python src/agent.py "For a lot of 600 units how many do I sample?"  # agent + tool trace
-python tests/test_citation_checker.py                    # offline tests
-python tests/test_tools.py                               # calculator tests
-python tests/test_agent.py                               # pass/fail wording tests
-python tests/test_library.py                             # adding and removing PDFs
-python tests/test_ocr.py                                 # reading scanned pages
-python tests/test_followup.py                            # follow-up questions
-python tests/test_app.py                                 # the chat page
+python tests/run_all.py                                  # all 150 tests, no Ollama needed
 python eval/run_followups.py test                        # follow-up accuracy (needs Ollama)
+python eval/run_hard_questions.py test                   # exceptions and refusals (needs Ollama)
 python eval/run_ocr.py                                   # scan accuracy, a few minutes
 python eval/run_eval.py                                  # full evaluation (~5 minutes)
 python eval/run_eval.py --agent                          # plain RAG vs agent
