@@ -39,6 +39,22 @@ def get_collection():
     )
 
 
+def replace_document(source: str, chunks: list[dict], vectors: list[list[float]]) -> None:
+    """Add one document, or swap in its new version, without touching the others."""
+    delete_document(source)
+    if chunks:
+        get_collection().add(
+            ids=[c["id"] for c in chunks],
+            documents=[c["text"] for c in chunks],
+            embeddings=vectors,
+            metadatas=[{"source": c["source"], "page": c["page"]} for c in chunks],
+        )
+
+
+def delete_document(source: str) -> None:
+    get_collection().delete(where={"source": source})
+
+
 def rebuild_collection(chunks: list[dict], vectors: list[list[float]]):
     """Delete the old collection and save all chunks fresh.
 

@@ -1,16 +1,16 @@
 # Piece 1: reading PDFs
-pypdf
+pypdf==7.3.1
 # Piece 2: smart text splitting
-langchain-text-splitters
+langchain-text-splitters==1.2.0
 # Piece 3: embeddings (local, free)
-sentence-transformers
+sentence-transformers==6.3.0
 # Piece 4: vector database (local)
-chromadb
+chromadb==1.5.9
 # Piece 6: talking to the local LLM
-ollama
+ollama==0.6.5
 # Piece 8: web interface
-streamlit
+streamlit==1.68.0
 # Settings from .env file
-python-dotenv
+python-dotenv==1.2.4
 # Making sample PDFs
-fpdf2
+fpdf2==2.9.0

@@ -1,0 +1,6 @@
+[server]
+# MB per file. Same limit as MAX_MB in src/library.py
+maxUploadSize = 25
+
+[browser]
+gatherUsageStats = false

@@ -9,7 +9,7 @@ import time
 
 from chunker import CHUNK_OVERLAP, CHUNK_SIZE, chunk_pages
 from embedder import EMBEDDING_MODEL, embed_texts
-from loader import load_folder
+from loader import load_library
 from store import DB_DIR, rebuild_collection
 
 
@@ -17,7 +17,7 @@ def main() -> None:
     start = time.time()
 
     print("1. Loading PDFs...")
-    pages = load_folder()
+    pages = load_library()
 
     print(f"\n2. Chunking (size {CHUNK_SIZE}, overlap {CHUNK_OVERLAP})...")
     chunks = chunk_pages(pages)

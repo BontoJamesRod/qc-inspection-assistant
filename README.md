@@ -33,40 +33,47 @@ Phase B: answer a question (src/app.py)
 | 7. Sources | `src/sources.py` | Lists the sources and checks every citation the model wrote |
 | 8. Interface | `src/app.py` | Streamlit chat with sources, citation warnings, filters and thumbs up/down feedback |
 | 9. Evaluation | `eval/run_eval.py` | Grades the system on a fixed question set and compares settings |
-| 10. Agent | `src/agent.py`, `src/tools.py` | Lets the model call exact AQL calculators for sample sizes and pass/fail decisions (see below) |
+| 10. Agent | `src/agent.py`, `src/question_parser.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
+| 11. Your documents | `src/library.py` | Checks, saves and indexes PDFs added in the app |
 
-## Agent with calculator tools
+## Calculator tools: code decides, not the model
 
-The evaluation showed the model reading the wrong row of the AQL sample-size table (a lot of 600 units: it said 50, the table says 80). Looking up a table row and comparing counts is a job for code, not for a language model. So the model can now call tools:
+The evaluation showed the model reading the wrong row of the AQL sample-size table (a lot of 600 units: it said 50, the table says 80). Looking up a table row and comparing counts is a job for code, so those questions go to exact calculators:
 
 | Tool | What it does |
 |---|---|
-| `aql_sample_plan(lot_size)` | Exact sample size and accept/reject numbers from the AQL table |
-| `judge_inspection(lot_size, critical, major, minor)` | Exact PASS/FAIL, with the check for each defect level |
-| `search_documents(query)` | Routes the question to the RAG pipeline above |
+| `aql_sample_plan` | Exact sample size and accept/reject numbers from the AQL table |
+| `judge_inspection` | Exact PASS/FAIL, with the check for each defect level |
+| `search_documents` | Everything else goes to the RAG pipeline above |
 
 ```
-question -> score check -> model picks a tool
-   calculator       -> code computes the exact answer -> model phrases it -> source added
-   search_documents -> RAG pipeline (pieces 5-7)
-   no tool          -> RAG pipeline (the model's memory is not trusted)
+question has a lot size and defect counts -> calculator, no model involved
+question has only a lot size              -> model picks: calculator or documents
+anything else                             -> score check -> RAG pipeline (pieces 5-7)
 ```
 
-Measured on 31 answerable questions (the original 23 plus 8 new calculation questions) and 6 unanswerable ones, three runs each ([`eval/results_agent.md`](eval/results_agent.md)):
+**Why the model no longer touches the verdict.** In the first version the model passed the numbers and phrased the result. Asked "Does a lot of 600 with 6 major defects pass?", the calculator returned FAIL and the model wrote "The inspection passes." For lots outside the table, it made up an answer. The evaluation set didn't contain these cases, so the score was still 100%. Now:
 
-| | Plain RAG | Agent |
+- **Fixed rules read the numbers** (`src/question_parser.py`), including "three major", "minor: 15" and "3.5k units".
+- **Code writes the answer**, so it can't contradict the calculation.
+- **Unclear means ask.** Two possible lot sizes, two counts for one level, another AQL or inspection level, or a lot outside 281 to 35,000 units: it says so and gives no verdict. A level with no count is taken as 0, and the answer says that.
+
+Measured on 31 answerable questions (8 of them calculations) and 6 unanswerable ones ([`eval/results_agent.md`](eval/results_agent.md), one run on 2026-12-23):
+
+| | Plain RAG | With calculators |
 |---|---|---|
-| Calculation questions correct | 25–38% | **100% (8/8, every run)** |
-| Document questions correct | 91% | **91–96%** |
-| Real questions wrongly refused | 1–2 | **0** |
+| Calculation questions correct | 38% | **100% (8/8)** |
+| Document questions correct | 91% | **96%** |
+| Real questions wrongly refused | 1 | **0** |
 | Unanswerable questions refused | 6/6 | **6/6** |
-| Average time per answer | 0.7 s | 0.9–1.0 s |
+| Answers with every citation correct | 93% | **100% (31/31)** |
+| Average time per answer | 0.7 s | **0.4 s** |
 
-Guardrails, each added because of something observed in testing:
-- **Grounded arguments.** Asked "What is a critical defect?", the model called the calculator with a lot size of 1,000 that it made up. Calculator arguments must now appear in the question, or the tool refuses and says why.
-- **Router, not a free-form agent.** Given the right passage as a tool result, the 3B model still answered "not found". Document questions are handed to the RAG pipeline, which has the tuned prompt and accurate citations.
-- **Step limit and fallback.** At most 4 tool rounds. If the model answers without any tool, the RAG pipeline answers instead.
-- **Refuse, never guess.** Lots outside the AQL table (below 281 or above 35,000 units) are refused, because the documents don't cover them. 22 offline tests in `tests/test_tools.py` cover every table boundary and the guide's worked example.
+Document answers vary by about one question between runs. 35 offline tests in `tests/test_agent.py` keep every wording that has gone wrong before.
+
+## Your own documents
+
+Add PDFs in the sidebar and ask about them straight away. They are stored in `data/my_docs/`, which Git ignores, and never leave the computer. Damaged files, password-protected files and scans without text are refused with a reason. Uploading a file with the same name replaces the old version.
 
 ## Results
 
@@ -89,7 +96,7 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **Chunk size 500, not 800.** Both kept every key rule intact, but 500 raised citation accuracy from about 70% to about 95%: smaller chunks make each numbered source more specific. Anything over the embedding model's 256-token limit would be silently cut off, so very large chunks were never an option.
 - **Numbered citations.** Asked to write `[file.pdf, p.2]` itself, the 3B model often invented page numbers, for example citing page 3 because a section heading said "3.". Now the model only writes `[1]` or `[2]`, and code fills in the real file and page from the retrieved data. Citations with every page correct went from 32–41% to 91–96%.
 - **Two-layer refusal.** A similarity threshold (0.30) blocks clearly off-topic questions without calling the LLM. Some questions look related but aren't covered (for example "What is the inspection fee for a factory audit?"), and the prompt rule catches those. The threshold was first set at 0.35 from 10 questions. The larger evaluation found a real question scoring 0.32, so it was lowered, and off-topic questions were still all refused.
-- **Citation checker.** Every inline citation is checked: was that page actually retrieved, and do the numbers in the sentence appear on it? Wrong citations are shown to the user as warnings that point to the right page, instead of being hidden. 13 offline tests in `tests/`.
+- **Citation checker.** Every inline citation is checked: was that page actually retrieved, and do the numbers in the sentence appear on it? Wrong citations are shown to the user as warnings that point to the right page, instead of being hidden. 14 offline tests.
 - **Feedback loop.** Thumbs up/down in the app are saved with the question, answer and sources (`feedback/feedback.jsonl`). Thumbs-down answers are candidates for new evaluation questions.
 
 ## Limitations and next steps
@@ -98,7 +105,8 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **The calculators cover one table.** They use General Inspection Level II with the default AQLs (0 / 2.5 / 4.0). Other inspection levels or client-specific AQLs would need their tables added.
 - **Grading checks that the key fact is present.** It does not catch an extra wrong claim inside an otherwise correct answer. An LLM-as-judge or human review would cover that.
 - **Small, clean documents.** The four sample PDFs are fictional, text-based and well structured. Real documents with scanned pages, tables or two columns would need OCR and table-aware parsing.
-- **Full rebuild on ingest.** Fine for a few documents (about 1 second). A large library would re-embed only the files that changed.
+- **Scanned PDFs need OCR first.** The app says so instead of indexing an empty file.
+- **English wording only for counts.** The number rules know "critical", "major" and "minor". Other wording gets a question back, not a guess.
 
 ## Run it
 
@@ -123,6 +131,8 @@ python src/sources.py "How should zippers be tested?"    # answer + sources + ci
 python src/agent.py "For a lot of 600 units how many do I sample?"  # agent + tool trace
 python tests/test_citation_checker.py                    # offline tests
 python tests/test_tools.py                               # calculator tests
+python tests/test_agent.py                               # pass/fail wording tests
+python tests/test_library.py                             # adding and removing PDFs
 python eval/run_eval.py                                  # full evaluation (~5 minutes)
 python eval/run_eval.py --agent                          # plain RAG vs agent
 ```
@@ -137,7 +147,7 @@ data/sample_docs/       the PDFs the assistant reads
 data/make_sample_pdfs.py
 src/                    the pipeline, one file per step
 eval/                   evaluation set, runner, experiments, results
-tests/                  offline tests for the citation checker and calculators
+tests/                  tests that need no language model; GitHub runs them on every push to main
 docs/                   screenshots
 ```
 

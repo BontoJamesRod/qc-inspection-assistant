@@ -1,0 +1,24 @@
+name: tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      # The CPU build of PyTorch: much smaller than the default one.
+      - run: pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      # No Ollama here: these tests cover everything that must not depend on a model's answer.
+      - run: python tests/test_tools.py
+      - run: python tests/test_citation_checker.py
+      - run: python tests/test_agent.py
+      - run: python tests/test_library.py

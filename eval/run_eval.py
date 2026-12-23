@@ -39,6 +39,7 @@ from generate import CITATION_STYLE, OLLAMA_MODEL, answer  # noqa: E402
 from loader import load_folder  # noqa: E402
 from retrieve import MIN_SCORE, TOP_K  # noqa: E402
 from sources import check_citations  # noqa: E402
+import store  # noqa: E402
 from store import rebuild_collection  # noqa: E402
 
 QUESTIONS_FILE = ROOT / "eval" / "eval_questions.csv"
@@ -121,6 +122,8 @@ def pct(a: int, b: int) -> str:
 
 
 def main() -> None:
+    # Its own collection: the evaluation never touches the library the app uses.
+    store.COLLECTION_NAME = "qc_evaluation"
     quick = "--quick" in sys.argv
     agent_mode = "--agent" in sys.argv
     questions = load_questions()
@@ -156,7 +159,7 @@ def main() -> None:
             results.append((exp, evaluate(questions, exp["top_k"], exp["style"],
                                           exp["min_score"], exp["pipeline"])))
     finally:
-        rebuild_index(CHUNK_SIZE, CHUNK_OVERLAP)  # always restore the real index
+        store.get_client().delete_collection(store.COLLECTION_NAME)
 
     # ---------- write the results file ----------
     first = results[-1][1] if agent_mode else results[0][1]

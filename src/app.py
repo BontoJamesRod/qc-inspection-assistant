@@ -8,13 +8,16 @@ Run it (from the project folder, environment active):
     streamlit run src/app.py
 """
 import json
+import uuid
 from datetime import datetime
 from pathlib import Path
 
+import ollama
 import streamlit as st
 
 from agent import agent_answer
 from generate import NOT_FOUND, OLLAMA_MODEL, answer
+from library import MAX_MB, DocumentError, add_document, my_documents, remove_document
 from retrieve import MIN_SCORE, TOP_K
 from sources import check_citations, source_list
 from store import get_collection
@@ -26,11 +29,38 @@ st.set_page_config(page_title="QC Inspection Assistant", page_icon="🔍")
 
 # ---------- helpers ----------
 
-@st.cache_data
 def document_names() -> list[str]:
     """All document names in the database, for the filter dropdown."""
     metadatas = get_collection().get(include=["metadatas"])["metadatas"]
     return sorted({m["source"] for m in metadatas})
+
+
+def ask(question: str, top_k: int, source: str | None, use_agent: bool) -> dict:
+    """Get an answer, or a message the user can act on when the local model isn't available."""
+    try:
+        if use_agent:
+            return agent_answer(question, top_k=top_k, source=source)
+        return answer(question, top_k=top_k, source=source)
+    except ConnectionError:
+        problem = "The local model isn't running. Open the Ollama app, then ask again."
+    except ollama.ResponseError as e:
+        problem = (f"The model `{OLLAMA_MODEL}` isn't installed. Run `ollama pull {OLLAMA_MODEL}`, then ask again."
+                   if e.status_code == 404 else f"The local model reported a problem: {e.error}")
+    return {"answer": f"⚠️ {problem}", "chunks": [], "answered": False, "mode": "error"}
+
+
+def upload_documents() -> None:
+    """Add every file the user picked. One bad file doesn't stop the others."""
+    results = []
+    for f in st.session_state.get(f"upload_{st.session_state.upload_round}") or []:
+        try:
+            r = add_document(f.name, f.getvalue())
+            note = f" {r['skipped']} pages had no text and were skipped." if r["skipped"] else ""
+            results.append(("ok", f"Added {r['source']} ({r['pages']} page{'' if r['pages'] == 1 else 's'}).{note}"))
+        except DocumentError as e:
+            results.append(("error", str(e)))
+    st.session_state.upload_results = results
+    st.session_state.upload_round += 1          # empties the upload box
 
 
 def save_feedback(index: int) -> None:
@@ -39,7 +69,7 @@ def save_feedback(index: int) -> None:
     Each line of feedback.jsonl is one JSON record. Thumbs-down answers
     become new test questions for evaluation (piece 9).
     """
-    rating = st.session_state.get(f"feedback_{index}")
+    rating = st.session_state.get(f"feedback_{st.session_state.messages[index]['id']}")
     if rating is None:
         return
     message = st.session_state.messages[index]
@@ -53,7 +83,7 @@ def save_feedback(index: int) -> None:
     }
     FEEDBACK_FILE.parent.mkdir(exist_ok=True)
     with FEEDBACK_FILE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(record) + "\n")
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
 def show_answer_details(message: dict, index: int) -> None:
@@ -75,8 +105,20 @@ def show_answer_details(message: dict, index: int) -> None:
                 status = "✅" if t["ok"] else "⚠️"
                 st.markdown(f"{status} `{t['tool']}({args})`")
                 st.caption(t["result"])
-    st.feedback("thumbs", key=f"feedback_{index}", on_change=save_feedback, args=(index,))
+    if message["mode"] != "error":
+        # The id is unique, so a new chat never shows an old chat's thumbs
+        st.feedback("thumbs", key=f"feedback_{message['id']}", on_change=save_feedback, args=(index,))
 
+
+st.session_state.setdefault("messages", [])
+st.session_state.setdefault("upload_round", 0)
+st.session_state.setdefault("upload_results", [])
+
+names = document_names()
+if not names:
+    st.title("🔍 QC Inspection Assistant")
+    st.info("The document library is empty. Run `python src/ingest.py` in the project folder, then reload this page.")
+    st.stop()
 
 # ---------- sidebar: settings ----------
 
@@ -85,23 +127,34 @@ with st.sidebar:
     st.caption(f"Model: `{OLLAMA_MODEL}` (local, via Ollama)")
     top_k = st.slider("Chunks to retrieve (top-k)", 1, 8, TOP_K,
                       help="More chunks = more context, but more noise.")
-    doc_filter = st.selectbox("Search in", ["All documents"] + document_names())
+    doc_filter = st.selectbox("Search in", ["All documents"] + names)
     use_agent = st.toggle("Use calculator tools (agent)", value=True,
-                          help="The model can call exact AQL calculators for sample sizes "
-                               "and pass/fail decisions instead of reading the table itself.")
+                          help="Sample sizes and pass/fail decisions are calculated by code, "
+                               "not by the language model.")
     st.caption(f"Questions scoring below {MIN_SCORE} are refused without calling the model.")
     if st.button("Clear chat"):
         st.session_state.messages = []
         st.rerun()
+
+    st.header("📚 Your documents")
+    st.file_uploader("Add PDFs", type="pdf", accept_multiple_files=True,
+                     key=f"upload_{st.session_state.upload_round}", on_change=upload_documents,
+                     help=f"Text PDFs up to {MAX_MB} MB. They stay on this computer.")
+    for kind, text in st.session_state.upload_results:
+        (st.success if kind == "ok" else st.error)(text)
+    for name in my_documents():
+        left, right = st.columns([4, 1], vertical_alignment="center")
+        left.caption(name)
+        if right.button("✕", key=f"remove_{name}", help=f"Remove {name}"):
+            remove_document(name)
+            st.session_state.upload_results = []
+            st.rerun()
 
 # ---------- main chat ----------
 
 st.title("🔍 QC Inspection Assistant")
 st.caption("Answers questions from inspection checklists, with page-level sources. "
            "Sample documents are fictional.")
-
-if "messages" not in st.session_state:
-    st.session_state.messages = []
 
 # Show the chat history (Streamlit re-runs this script on every click)
 for i, message in enumerate(st.session_state.messages):
@@ -127,13 +180,11 @@ if question := st.chat_input("Ask a question about the inspection documents...")
     with st.chat_message("assistant"):
         with st.spinner("Thinking..." if use_agent else "Searching the documents..."):
             source = None if doc_filter == "All documents" else doc_filter
-            if use_agent:
-                result = agent_answer(question, top_k=top_k, source=source)
-            else:
-                result = answer(question, top_k=top_k, source=source)
+            result = ask(question, top_k, source, use_agent)
         sources = source_list(result["chunks"]) if result["answered"] else []
         checks = check_citations(result["answer"], result["chunks"]) if result["answered"] else []
         message = {
+            "id": uuid.uuid4().hex,
             "role": "assistant",
             "content": result["answer"],
             "question": question,

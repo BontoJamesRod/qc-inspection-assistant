@@ -12,9 +12,12 @@ Try it:
 from pathlib import Path
 
 from pypdf import PdfReader
+from pypdf.errors import PyPdfError
 
 # Default folder with our sample documents (relative to the project root)
 DOCS_DIR = Path(__file__).resolve().parent.parent / "data" / "sample_docs"
+# Your own PDFs, added in the app. Ignored by Git, so they are never pushed.
+MY_DOCS_DIR = DOCS_DIR.parent / "my_docs"
 
 
 def clean_text(text: str) -> str:
@@ -44,7 +47,7 @@ def load_pdf(pdf_path: Path) -> list[dict]:
 
 def load_folder(folder: Path = DOCS_DIR) -> list[dict]:
     """Read every PDF in a folder. Returns all page records together."""
-    pdf_files = sorted(folder.glob("*.pdf"))
+    pdf_files = sorted(p for p in folder.glob("*") if p.suffix.lower() == ".pdf")
     if not pdf_files:
         raise FileNotFoundError(f"No PDF files found in {folder}")
 
@@ -54,6 +57,18 @@ def load_folder(folder: Path = DOCS_DIR) -> list[dict]:
         print(f"Loaded {pdf_path.name}: {len(pages)} pages")
         all_pages.extend(pages)
     return all_pages
+
+
+def load_library() -> list[dict]:
+    """The sample documents plus your own. An unreadable file of yours is skipped, not fatal."""
+    pages = load_folder(DOCS_DIR)
+    for pdf_path in sorted(MY_DOCS_DIR.glob("*.pdf")):
+        try:
+            pages.extend(load_pdf(pdf_path))
+            print(f"Loaded {pdf_path.name}")
+        except (PyPdfError, OSError, ValueError) as e:
+            print(f"  warning: skipped {pdf_path.name}: {e}")
+    return pages
 
 
 if __name__ == "__main__":

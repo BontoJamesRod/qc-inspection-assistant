@@ -1,0 +1,80 @@
+"""Add and remove your own PDFs (used by the app).
+
+    PDF bytes -> check -> save in data/my_docs/ -> chunk -> embed -> ChromaDB
+
+Everything stays on this computer. Problems raise DocumentError with a message
+the user can act on.
+"""
+import io
+import re
+
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
+
+from chunker import chunk_pages
+from embedder import embed_texts
+from loader import DOCS_DIR, MY_DOCS_DIR, load_pdf
+from store import delete_document, replace_document
+
+MAX_MB = 25
+MAX_PAGES = 300
+
+
+class DocumentError(ValueError):
+    """The PDF can't be used. The message says why."""
+
+
+def safe_name(name: str) -> str:
+    """A file name with no folders in it, and no brackets (citations use those)."""
+    name = re.split(r"[\\/]", name)[-1]
+    stem = re.sub(r"\.pdf$", "", name, flags=re.IGNORECASE)
+    stem = re.sub(r"[^\w\-. ()&']", "_", stem).strip(" .")
+    return f"{stem[:80] or 'document'}.pdf"
+
+
+def add_document(name: str, data: bytes) -> dict:
+    """Save and index one PDF. Returns {"source", "pages", "skipped"}."""
+    source = safe_name(name)
+    if (DOCS_DIR / source).exists():
+        raise DocumentError(f"{source} has the same name as a sample document. Rename the file and try again.")
+    if len(data) > MAX_MB * 1_000_000:
+        raise DocumentError(f"{source} is over {MAX_MB} MB.")
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):
+            raise DocumentError(f"{source} needs a password. Save a copy without one and try again.")
+        total = len(reader.pages)
+    except (PyPdfError, OSError, ValueError, KeyError) as e:
+        if isinstance(e, DocumentError):
+            raise
+        raise DocumentError(f"{source} can't be read. It may be damaged, or not really a PDF.") from e
+    if total > MAX_PAGES:
+        raise DocumentError(f"{source} has {total} pages. The limit is {MAX_PAGES}.")
+
+    MY_DOCS_DIR.mkdir(parents=True, exist_ok=True)
+    draft = MY_DOCS_DIR / f"{source}.part"       # the old version stays until the new one works
+    draft.write_bytes(data)
+    try:
+        pages = [{**p, "source": source} for p in load_pdf(draft)]
+        if not pages:
+            raise DocumentError(f"{source} has no text to read. It is probably a scan, which needs OCR first.")
+        chunks = chunk_pages(pages)
+        vectors = embed_texts([c["text"] for c in chunks])
+        replace_document(source, chunks, vectors)
+        draft.replace(MY_DOCS_DIR / source)
+    except (PyPdfError, KeyError) as e:
+        raise DocumentError(f"{source} can't be read. It may be damaged.") from e
+    finally:
+        draft.unlink(missing_ok=True)
+    return {"source": source, "pages": len(pages), "skipped": total - len(pages)}
+
+
+def my_documents() -> list[str]:
+    return sorted(p.name for p in MY_DOCS_DIR.glob("*.pdf"))
+
+
+def remove_document(source: str) -> None:
+    """Only your own documents can be removed, never the samples."""
+    if source in my_documents():
+        delete_document(source)
+        (MY_DOCS_DIR / source).unlink()

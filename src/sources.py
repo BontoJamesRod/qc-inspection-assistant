@@ -20,7 +20,7 @@ import sys
 from generate import answer
 
 # Matches [file.pdf, p.2] and small variations like [file.pdf p. 2]
-CITATION = re.compile(r"\[([\w\-. ]+?\.pdf),?\s*p(?:age)?\.?\s*(\d+)\]", re.IGNORECASE)
+CITATION = re.compile(r"\[([^\[\]\n]+?\.pdf),?\s*p(?:age)?\.?\s*(\d+)\]", re.IGNORECASE)
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 
 

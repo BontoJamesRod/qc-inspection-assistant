@@ -23,7 +23,12 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 @lru_cache(maxsize=1)
 def get_model() -> SentenceTransformer:
     """Load the embedding model once and reuse it (loading takes seconds)."""
-    return SentenceTransformer(EMBEDDING_MODEL)
+    try:
+        # Use the copy on this computer. Without this, the library contacts Hugging Face
+        # on every start, and with no internet that took about 2 minutes to give up.
+        return SentenceTransformer(EMBEDDING_MODEL, local_files_only=True)
+    except OSError:
+        return SentenceTransformer(EMBEDDING_MODEL)   # first run: download it once
 
 
 def embed_texts(texts: list[str]) -> list[list[float]]:

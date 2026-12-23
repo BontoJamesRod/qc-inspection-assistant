@@ -39,6 +39,8 @@ CASES = [
     ("cite-first, then next sentence",
      f"According to [{AQL}, p.2], major AQL is 2.5. Zippers work 9 times.", ["ok"]),
     ("no citation", "Major AQL is 2.5.", []),
+    # Uploaded files can have any name; these used to be skipped without a warning
+    ("name with symbols", "Major AQL is 9.9. [Client's AQL (v2) & notes.pdf, p.1]", ["not retrieved"]),
 ]
 
 
