@@ -92,6 +92,14 @@ def upload_documents() -> None:
     st.session_state.upload_round += 1          # empties the upload box
 
 
+def submit_question() -> None:
+    """Runs before the page is drawn again, so the question box is locked while the answer is written."""
+    question = (st.session_state.question_box or "").strip()
+    if question:
+        st.session_state.pending = question
+        st.session_state.messages.append({"role": "user", "content": question})
+
+
 def save_feedback(index: int) -> None:
     """Store a thumbs up/down with the question, answer and sources.
 
@@ -150,6 +158,7 @@ def show_answer_details(message: dict, index: int) -> None:
 
 
 st.session_state.setdefault("messages", [])
+st.session_state.setdefault("pending", None)     # a question that still needs its answer
 st.session_state.setdefault("upload_round", 0)
 st.session_state.setdefault("upload_results", [])
 
@@ -173,6 +182,7 @@ with st.sidebar:
     st.caption(f"Questions scoring below {MIN_SCORE} are refused without calling the model.")
     if st.button("Clear chat"):
         st.session_state.messages = []
+        st.session_state.pending = None
         st.rerun()
 
     st.header("📚 Your documents")
@@ -211,16 +221,20 @@ if not st.session_state.messages:
               "do I sample?* · *A lot of 2,000 had 0 critical, 6 major and 11 minor "
               "defects. Does it pass?*")
 
-if question := st.chat_input("Ask a question about the inspection documents..."):
-    hint.empty()
-    st.session_state.messages.append({"role": "user", "content": question})
-    with st.chat_message("user"):
-        st.markdown(question)
+st.chat_input("Ask a question about the inspection documents...", key="question_box",
+              on_submit=submit_question, disabled=st.session_state.pending is not None)
 
+# The question stays pending until its answer is saved. If a click on a setting restarts the
+# page halfway, the answer is simply made again instead of getting lost.
+if question := st.session_state.pending:
     with st.chat_message("assistant"):
         with st.spinner("Thinking..." if use_agent else "Searching the documents..."):
             source = None if doc_filter == "All documents" else doc_filter
-            result = ask(question, top_k, source, use_agent)
+            try:
+                result = ask(question, top_k, source, use_agent)
+            except Exception:
+                st.session_state.pending = None     # don't repeat a question that crashes
+                raise
         sources = source_list(result["chunks"]) if result["answered"] else []
         checks = check_citations(result["answer"], result["chunks"]) if result["answered"] else []
         message = {
@@ -237,5 +251,5 @@ if question := st.chat_input("Ask a question about the inspection documents...")
                          "agent": use_agent},
         }
         st.session_state.messages.append(message)
-        st.markdown(message["content"])
-        show_answer_details(message, len(st.session_state.messages) - 1)
+        st.session_state.pending = None
+    st.rerun()                                      # draws the answer and unlocks the box

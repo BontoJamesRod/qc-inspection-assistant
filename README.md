@@ -35,6 +35,7 @@ Phase B: answer a question (src/app.py)
 | 9. Evaluation | `eval/run_eval.py` | Grades the system on a fixed question set and compares settings |
 | 10. Agent | `src/agent.py`, `src/question_parser.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
 | 11. Your documents | `src/library.py`, `src/ocr.py` | Checks, saves and indexes PDFs added in the app, and reads scanned pages |
+| 12. Follow-ups | `src/followup.py` | Turns "What about 2,000?" into a complete question (see below) |
 
 ## Calculator tools: code decides, not the model
 
@@ -70,6 +71,20 @@ Measured on 31 answerable questions (8 of them calculations) and 6 unanswerable 
 | Average time per answer | 0.7 s | **0.4 s** |
 
 The model's wording changes between runs, so the table gives the range. 35 offline tests in `tests/test_agent.py` keep every wording that has gone wrong before.
+
+## Follow-up questions
+
+"What about 2,000?", "And with 11 minor?" and "Why?" work, because `src/followup.py` turns each follow-up into one complete question first. The page shows it ("Understood as: ..."), so a wrong guess is visible.
+
+- **Numbers are combined by code.** Before this, "And if I found 6 major defects?" went to the model, which judged the lot by itself.
+- **Document questions are rewritten by the model.** A rewrite with a number nobody mentioned is rejected.
+
+| 15 held-back conversations ([`eval/followups.csv`](eval/followups.csv), one run) | Correct |
+|---|---|
+| Without memory | 4 |
+| With follow-ups | **14** (all 8 about numbers) |
+
+The miss: "And for heavier ones?" after a drop test question lost the drop test. Only the last question is remembered, not the whole chat.
 
 ## Your own documents
 
@@ -121,6 +136,8 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **The calculators cover one table.** They use General Inspection Level II with the default AQLs (0 / 2.5 / 4.0). Other inspection levels or client-specific AQLs would need their tables added.
 - **Grading checks that the key fact is present.** It does not catch an extra wrong claim inside an otherwise correct answer. An LLM-as-judge or human review would cover that.
 - **Small, clean documents.** The four sample PDFs are fictional, text-based and well structured. Real documents with complex tables or two columns would need table-aware parsing.
+- **The small model can miss an exception.** Asked if a seam shorter than 1 cm is a defect, it sometimes says no, although the checklist calls it minor in hidden areas. Open the source under the answer when it matters.
+- **The 0.30 score limit refuses some real questions.** "What should a rating label show?" scores 0.284 and is refused; "must" instead of "should" works.
 - **Scans were only tested with simulated pages.** Handwriting isn't supported, and a rebuild with `ingest.py` reads every scan again.
 - **English wording only for counts.** The number rules know "critical", "major" and "minor". Other wording gets a question back, not a guess.
 
@@ -150,6 +167,9 @@ python tests/test_tools.py                               # calculator tests
 python tests/test_agent.py                               # pass/fail wording tests
 python tests/test_library.py                             # adding and removing PDFs
 python tests/test_ocr.py                                 # reading scanned pages
+python tests/test_followup.py                            # follow-up questions
+python tests/test_app.py                                 # the chat page
+python eval/run_followups.py test                        # follow-up accuracy (needs Ollama)
 python eval/run_ocr.py                                   # scan accuracy, a few minutes
 python eval/run_eval.py                                  # full evaluation (~5 minutes)
 python eval/run_eval.py --agent                          # plain RAG vs agent
