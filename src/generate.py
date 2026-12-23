@@ -18,6 +18,7 @@ import sys
 from dotenv import load_dotenv
 
 from retrieve import MIN_SCORE, is_answerable, retrieve
+from rules import full_rule
 
 load_dotenv()
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")
@@ -101,18 +102,21 @@ def answer(question: str, style: str = CITATION_STYLE, top_k: int | None = None,
            source: str | None = None, min_score: float = MIN_SCORE) -> dict:
     """The full question-answering pipeline (Phase B).
 
-    Returns {"answer": str, "chunks": list, "answered": bool}
+    Returns {"answer": str, "chunks": list, "answered": bool, "rule": dict or None}
+    rule is the exact text of the rule, when the answer left part of it out (rules.py)
     """
     chunks = retrieve(question, source=source) if top_k is None else \
         retrieve(question, top_k=top_k, source=source)
     # Guardrail layer 1 (piece 5): clearly off-topic, so skip the LLM
-    if not is_answerable(chunks, min_score):
+    if not is_answerable(chunks, min_score, question):
         return {"answer": NOT_FOUND, "chunks": [], "answered": False}
     # Guardrail layer 2: the prompt tells the model to refuse if needed
     text = call_llm(build_messages(question, chunks, style))
     if style == "numbered":
         text = expand_citations(text, chunks)
-    return {"answer": text, "chunks": chunks, "answered": NOT_FOUND not in text}
+    answered = NOT_FOUND not in text
+    return {"answer": text, "chunks": chunks, "answered": answered,
+            "rule": full_rule(question, text, chunks) if answered else None}
 
 
 def show(question: str) -> None:

@@ -125,7 +125,9 @@ def save_feedback(index: int) -> None:
 
 
 def show_answer_details(message: dict, index: int) -> None:
-    """How a follow-up was understood, sources, citation warnings and feedback."""
+    """The whole rule if the answer skipped part of it, how a follow-up was understood, sources and feedback."""
+    if rule := message["rule"]:
+        st.info(f"**The rule in full** ({rule['source']}, p.{rule['page']}): {rule['text']}")
     if message["understood"] != message["question"]:
         st.caption(f"Understood as: {message['understood']}")
     for check in message["checks"]:
@@ -179,7 +181,8 @@ with st.sidebar:
     use_agent = st.toggle("Use calculator tools (agent)", value=True,
                           help="Sample sizes and pass/fail decisions are calculated by code, "
                                "not by the language model.")
-    st.caption(f"Questions scoring below {MIN_SCORE} are refused without calling the model.")
+    st.caption(f"Questions scoring below {MIN_SCORE} are refused without calling the model, "
+               "unless the best passage has all their key words.")
     if st.button("Clear chat"):
         st.session_state.messages = []
         st.session_state.pending = None
@@ -243,6 +246,7 @@ if question := st.session_state.pending:
             "content": result["answer"],
             "question": question,
             "understood": result["understood"],
+            "rule": result.get("rule"),
             "sources": sources,
             "checks": checks,
             "trace": result.get("trace", []),

@@ -163,7 +163,7 @@ def agent_answer(question: str, top_k: int = TOP_K, source: str | None = None) -
     has_lot, has_counts = lot is not None or lot_unclear, bool(counts or counts_unclear)
     if calculators_allowed and has_counts and (has_lot or asks_for_verdict(question)):
         return answer_judgement(question)          # an obvious calculation: no model needed
-    if not is_answerable(retrieve(question, top_k=1, source=source), MIN_SCORE):
+    if not is_answerable(retrieve(question, top_k=1, source=source), MIN_SCORE, question):
         return {"answer": NOT_FOUND, "chunks": [], "answered": False, "trace": [], "mode": "refused"}
     if calculators_allowed and has_lot:
         tool = pick_tool(question)                 # without a lot size there is nothing to calculate
