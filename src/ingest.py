@@ -7,6 +7,8 @@ Run this once, and again whenever you add or change documents:
 """
 import time
 
+import sys
+
 from chunker import CHUNK_OVERLAP, CHUNK_SIZE, chunk_pages
 from embedder import EMBEDDING_MODEL, embed_texts
 from loader import load_library
@@ -35,4 +37,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")     # a file name the console can't show must not stop this
     main()
