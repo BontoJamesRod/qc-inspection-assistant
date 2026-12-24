@@ -9,19 +9,22 @@ Run it (from the project folder, environment active):
 """
 import json
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import ollama
 import streamlit as st
 
 from agent import agent_answer
+from aql_table import AQLS, LEVEL_NAMES
 from followup import complete
 from generate import NOT_FOUND, OLLAMA_MODEL, answer
 from library import MAX_MB, MAX_SCANNED_PAGES, DocumentError, add_document, my_documents, remove_document
+from report import answer_warnings, chat_markdown, file_name, formatted, inspection_pdf, make_report, plain, reason, sample_text
 from retrieve import MIN_SCORE, TOP_K
 from sources import check_citations, source_list
 from store import get_collection
+from tools import ToolError, aql_text
 
 FEEDBACK_FILE = Path(__file__).resolve().parent.parent / "feedback" / "feedback.jsonl"
 
@@ -127,26 +130,19 @@ def save_feedback(index: int) -> None:
 def show_answer_details(message: dict, index: int) -> None:
     """The whole rule if the answer skipped part of it, how a follow-up was understood, sources and feedback."""
     if rule := message["rule"]:
-        st.info(f"**The rule in full** ({rule['source']}, p.{rule['page']}): {rule['text']}")
+        st.info(f"**The rule in full** ({rule['source']}, p.{rule['page']}): {plain(rule['text'])}")
     if message["understood"] != message["question"]:
         st.caption(f"Understood as: {message['understood']}")
-    for check in message["checks"]:
-        if check["status"] != "ok":
-            st.warning(f"Check citation {check['source']} p.{check['page']}: {check['note']}")
+    for warning in answer_warnings(message):
+        st.warning(warning)
     if message["sources"] and not message["checks"]:
         st.caption("ℹ️ The answer has no inline citation. Check the sources below.")
-    # Warn about cited pages only; without citations, about every page the answer was built from
-    cited = {(c["source"], c["page"]) for c in message["checks"]}
-    scans = [f"{s['source']} p.{s['page']}" for s in message["sources"]
-             if s["scanned"] and (not cited or (s["source"], s["page"]) in cited)]
-    if scans:
-        st.warning(f"Read from a scan: {', '.join(scans)}. Check numbers against the original page.")
     if message["sources"]:
         with st.expander(f"📄 Sources ({len(message['sources'])})"):
             for s in message["sources"]:
                 st.markdown(f"**{s['source']}, page {s['page']}** · match {s['score']:.2f}"
                             + (" · read from a scan" if s["scanned"] else ""))
-                st.caption(" ".join(s["text"].split()))
+                st.caption(plain(" ".join(s["text"].split())))     # as typed: a PDF must not add pictures or links here
     if message.get("trace"):
         with st.expander(f"🔧 Tools used · {message['mode']}"):
             for t in message["trace"]:
@@ -159,10 +155,102 @@ def show_answer_details(message: dict, index: int) -> None:
         st.feedback("thumbs", key=f"feedback_{message['id']}", on_change=save_feedback, args=(index,))
 
 
+# ---------- inspection report ----------
+
+EMPTY_FORM = {"form_reference": "", "form_inspector": "", "form_date": None, "form_lot": None,
+              "form_critical": None, "form_major": None, "form_minor": None, "form_notes": "",
+              "form_level": "II", "form_major_aql": 2.5, "form_minor_aql": 4.0}
+
+
+def keep_values() -> None:
+    """Streamlit forgets a field that isn't on the page. Setting it again keeps the form while the
+    chat is open, and the thumbs while the form is open."""
+    for key, empty in EMPTY_FORM.items():
+        st.session_state[key] = st.session_state.get(key, empty)
+    st.session_state.form_date = st.session_state.form_date or date.today()
+    for m in st.session_state.messages:
+        if (key := f"feedback_{m.get('id')}") in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
+
+def form_values() -> dict:
+    return {key: st.session_state[key] for key in EMPTY_FORM}
+
+
+def create_report() -> None:
+    """Calculate the result and make the PDF, or say what is missing. No result means no PDF."""
+    form = form_values()
+    needed = {"form_reference": "product or order reference", "form_lot": "lot size",
+              "form_critical": "critical defects", "form_major": "major defects", "form_minor": "minor defects"}
+    missing = [name for key, name in needed.items() if form[key] is None or not str(form[key]).strip()]
+    made = {"form": form, "error": None}
+    if missing:
+        made["error"] = f"Please fill in: {', '.join(missing)}. Type 0 if you found no defects of a level."
+    else:
+        try:
+            made["report"] = make_report(*form.values())
+            made["pdf"], made["unshown"] = inspection_pdf(made["report"])
+        except ToolError as e:
+            made["error"] = f"No result, so no report was made. {e}"
+    st.session_state.report = made
+
+
+def clear_form() -> None:
+    st.session_state.update(EMPTY_FORM)
+    st.session_state.report = None
+
+
+def report_page() -> None:
+    st.title("📝 Inspection report")
+    st.caption("Fill in one inspection and download it as a PDF. The app doesn't save what you type here: "
+               "it is gone when you close or reload the page.")
+    if st.session_state.pending:
+        st.info("Your question in the chat is waiting. It is answered when you go back to the chat.")
+    st.text_input("Product or order reference", key="form_reference", max_chars=200)
+    left, right = st.columns(2)
+    left.text_input("Inspector name (optional)", key="form_inspector", max_chars=100)
+    right.date_input("Inspection date", key="form_date")
+    st.number_input("Lot size (units in the whole order)", key="form_lot", min_value=1, step=1, value=None)
+    for column, level in zip(st.columns(3), ("critical", "major", "minor")):
+        column.number_input(f"{level.capitalize()} defects found", key=f"form_{level}", min_value=0, step=1,
+                            value=None, placeholder="Type 0 if none")
+    left, middle, right = st.columns(3)
+    left.selectbox("Inspection level", LEVEL_NAMES, key="form_level", help="Level II is the normal choice.")
+    middle.selectbox("AQL for major", AQLS, key="form_major_aql", format_func=aql_text)
+    right.selectbox("AQL for minor", AQLS, key="form_minor_aql", format_func=aql_text)
+    st.text_area("Defects and notes (optional)", key="form_notes", max_chars=20000, height=160,
+                 placeholder="One per line, for example: 2 x broken seam, left sleeve")
+    left, right = st.columns([3, 1])
+    left.button("Make the report", type="primary", on_click=create_report)
+    right.button("Clear the form", on_click=clear_form)
+
+    made = st.session_state.report
+    if not made:
+        return
+    if made["form"] != form_values():
+        # An old result next to new numbers would be misleading
+        st.info("You changed the form. Press **Make the report** again to get the new result.")
+    elif made["error"]:
+        st.error(made["error"])
+    else:
+        report = made["report"]
+        box = st.success if report["result"] == "PASS" else st.error
+        box(f"**{report['result']}.** {reason(report)} Lot of {report['lot_size']:,} units, "
+            f"sample: {sample_text(report)}.")
+        st.caption(f"Limits from {report['source']}.")
+        if made["unshown"]:
+            st.warning("The PDF can't show these characters and has a code in their place: "
+                       + ", ".join(f"{c} = U+{ord(c):04X}" for c in made["unshown"][:20])
+                       + (" and more." if len(made["unshown"]) > 20 else "."))
+        st.download_button("⬇️ Download the PDF", made["pdf"], file_name(report), "application/pdf", on_click="ignore")
+
+
 st.session_state.setdefault("messages", [])
+st.session_state.setdefault("report", None)      # the last report made with the form
 st.session_state.setdefault("pending", None)     # a question that still needs its answer
 st.session_state.setdefault("upload_round", 0)
 st.session_state.setdefault("upload_results", [])
+keep_values()
 
 names = document_names()
 if not names:
@@ -173,6 +261,8 @@ if not names:
 # ---------- sidebar: settings ----------
 
 with st.sidebar:
+    page = st.radio("Page", ["💬 Chat", "📝 Inspection report"])
+
     st.header("⚙️ Settings")
     st.caption(f"Model: `{OLLAMA_MODEL}` (local, via Ollama)")
     top_k = st.slider("Chunks to retrieve (top-k)", 1, 8, TOP_K,
@@ -183,6 +273,11 @@ with st.sidebar:
                                "not by the language model.")
     st.caption(f"Questions scoring below {MIN_SCORE} are refused without calling the model, "
                "unless the best passage has all their key words.")
+    if st.session_state.messages:
+        # "ignore" = the page doesn't restart, so an answer being written isn't disturbed
+        st.download_button("Save chat", chat_markdown(st.session_state.messages, date.today()),
+                           f"qc_chat_{date.today().isoformat()}.md", "text/markdown", on_click="ignore",
+                           help="Download the questions, answers and sources as a text file (Markdown).")
     if st.button("Clear chat"):
         st.session_state.messages = []
         st.session_state.pending = None
@@ -199,9 +294,16 @@ with st.sidebar:
         left, right = st.columns([4, 1], vertical_alignment="center")
         left.caption(name)
         if right.button("✕", key=f"remove_{name}", help=f"Remove {name}"):
-            remove_document(name)
-            st.session_state.upload_results = []
+            try:
+                remove_document(name)
+                st.session_state.upload_results = []
+            except DocumentError as e:
+                st.session_state.upload_results = [("error", str(e))]
             st.rerun()
+
+if page != "💬 Chat":
+    report_page()
+    st.stop()                                       # a pending question waits until the chat is open again
 
 # ---------- main chat ----------
 
@@ -212,7 +314,7 @@ st.caption("Answers questions from inspection checklists, with page-level source
 # Show the chat history (Streamlit re-runs this script on every click)
 for i, message in enumerate(st.session_state.messages):
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        st.markdown(formatted(message["content"]))
         if message["role"] == "assistant":
             show_answer_details(message, i)
 

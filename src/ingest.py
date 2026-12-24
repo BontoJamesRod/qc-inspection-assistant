@@ -5,6 +5,7 @@
 Run this once, and again whenever you add or change documents:
     python src/ingest.py
 """
+import sys
 import time
 
 from chunker import CHUNK_OVERLAP, CHUNK_SIZE, chunk_pages
@@ -35,4 +36,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="replace")     # a file name the console can't show must not stop this
     main()

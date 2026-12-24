@@ -5,8 +5,10 @@
 Everything stays on this computer. Problems raise DocumentError with a message
 the user can act on.
 """
+import hashlib
 import io
 import re
+import uuid
 
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
@@ -30,14 +32,21 @@ def safe_name(name: str) -> str:
     name = re.split(r"[\\/]", name)[-1]
     stem = re.sub(r"\.pdf$", "", name, flags=re.IGNORECASE)
     stem = re.sub(r"[^\w\-. ()&']", "_", stem).strip(" .")
-    return f"{stem[:80] or 'document'}.pdf"
+    if len(stem) > 80:       # two long names must not become the same name
+        stem = f"{stem[:70].strip()} {hashlib.sha256(stem.encode()).hexdigest()[:8]}"
+    return f"{stem or 'document'}.pdf"
+
+
+def known_name(name: str) -> str:
+    """Windows treats "Client.pdf" and "client.pdf" as one file, so the index must too."""
+    return next((n for n in my_documents() if n.casefold() == name.casefold()), name)
 
 
 def add_document(name: str, data: bytes, progress=None) -> dict:
     """Save and index one PDF. Returns {"source", "pages", "skipped", "scanned", "unclear"}.
 
     progress(done, total) is called while scanned pages are read."""
-    source = safe_name(name)
+    source = known_name(safe_name(name))
     if (DOCS_DIR / source).exists():
         raise DocumentError(f"{source} has the same name as a sample document. Rename the file and try again.")
     if len(data) > MAX_MB * 1_000_000:
@@ -59,7 +68,7 @@ def add_document(name: str, data: bytes, progress=None) -> dict:
                             "reading scans is slow. Split the file and add the parts.")
 
     MY_DOCS_DIR.mkdir(parents=True, exist_ok=True)
-    draft = MY_DOCS_DIR / f"{source}.part"       # the old version stays until the new one works
+    draft = MY_DOCS_DIR / f"{uuid.uuid4().hex}.part"       # the old version stays until the new one works
     draft.write_bytes(data)
     try:
         pages = [{**p, "source": source} for p in load_pdf(draft, progress)]
@@ -67,8 +76,11 @@ def add_document(name: str, data: bytes, progress=None) -> dict:
             raise DocumentError(f"{source} has no text that can be read. The pages may be blank, or the scan too unclear.")
         chunks = chunk_pages(pages)
         vectors = embed_texts([c["text"] for c in chunks])
+        try:                                     # the file first: if it is locked, nothing has changed yet
+            draft.replace(MY_DOCS_DIR / source)
+        except OSError as e:
+            raise DocumentError(f"{source} is open in another program. Close it there and try again.") from e
         replace_document(source, chunks, vectors)
-        draft.replace(MY_DOCS_DIR / source)
     except DocumentError:
         raise
     except (PyPdfError, KeyError, ValueError) as e:
@@ -86,5 +98,8 @@ def my_documents() -> list[str]:
 def remove_document(source: str) -> None:
     """Only your own documents can be removed, never the samples."""
     if source in my_documents():
+        try:
+            (MY_DOCS_DIR / source).unlink()
+        except OSError as e:
+            raise DocumentError(f"{source} is open in another program. Close it there and try again.") from e
         delete_document(source)
-        (MY_DOCS_DIR / source).unlink()

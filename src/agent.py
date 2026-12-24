@@ -17,7 +17,7 @@ through the model at all.
 
 Guardrails:
     1. Counts and lot size come from fixed rules (question_parser.py), not the model
-    2. Unclear numbers, other AQLs and lots outside the table: say so, never guess
+    2. Unclear numbers, levels or AQLs (aql_settings.py), and plans that are not in a table: say so, never guess
     3. Off-topic check (piece 5 score threshold) before any LLM call
     4. If the model picks no tool, the RAG pipeline answers, not its memory
 
@@ -30,11 +30,12 @@ import sys
 
 import ollama
 
-from followup import ASK_LOT, ASK_WHICH_LOT
+from aql_settings import Settings, read_settings
+from followup import ASK_AQL_TYPE, ASK_LOT, ASK_WHICH_LOT
 from generate import NOT_FOUND, OLLAMA_MODEL, TEMPERATURE, answer
-from question_parser import LEVELS, find_counts, find_lot_size, special_terms
+from question_parser import LEVELS, find_counts, find_lot_size
 from retrieve import MIN_SCORE, TOP_K, is_answerable, retrieve
-from tools import AQL_SOURCE, ToolError
+from tools import AQL_SOURCE, DEFAULT_LEVEL, ToolError, aql_text
 from tools import aql_sample_plan as _aql_sample_plan
 from tools import judge_inspection as _judge_inspection
 
@@ -76,63 +77,124 @@ def search_documents(query: str) -> str:
 CITE = f"[{AQL_SOURCE['source']}, p.{AQL_SOURCE['page']}]"
 
 
-def reply(text: str, tool: str, arguments: dict, ok: bool = True) -> dict:
-    """An answer written by code. Its text is also the source text shown to the user."""
-    return {"answer": f"{text} {CITE}" if ok else text,
-            "chunks": [{**AQL_SOURCE, "text": text, "score": 1.0, "id": tool}] if ok else [],
+NOT_THE_GUIDE = ("**This comes from the general ISO 2859-1 / ANSI Z1.4 table (single sampling, normal inspection), "
+                 "not from your company's guide.**")
+
+
+def reply(text: str, tool: str, arguments: dict, ok: bool = True, from_guide: bool = True) -> dict:
+    """An answer written by code. From the guide, its text is also the source text shown to the user.
+    From the general table there is no document to show, so there is no citation and no source."""
+    cite = ok and from_guide
+    return {"answer": f"{text} {CITE}" if cite else f"{text} {NOT_THE_GUIDE}" if ok else text,
+            "chunks": [{**AQL_SOURCE, "text": text, "score": 1.0, "id": tool}] if cite else [],
             "answered": ok, "mode": "calculator",
             "trace": [{"tool": tool, "arguments": arguments, "ok": ok, "result": text}]}
 
 
+def settings_problem(settings: Settings) -> str:
+    """What to ask when the level or an AQL can't be used. Empty when all is clear."""
+    unclear = settings.unclear
+    if "plan" in unclear:
+        return (f"I can't calculate this: my tables only cover normal inspection with single sampling, "
+                f"not \"{unclear['plan']}\".")
+    if "level" in unclear:
+        return (f"I can't read the inspection level for certain (\"{unclear['level']}\"). Please give one level, like this: "
+                f"\"level I\", \"level II\", \"level III\", or \"level S-1\" to \"level S-4\".")
+    if "aql" in unclear:
+        return (f"{ASK_AQL_TYPE} You wrote \"{unclear['aql']}\". Please give one AQL for each defect type, like this: "
+                f"\"AQL 1.5 for major, AQL 4.0 for minor\".")
+    return ""
+
+
+def used_settings(settings: Settings) -> dict:
+    """The level and AQLs for the tools. Only what the question gives."""
+    return {"level": settings.level or DEFAULT_LEVEL, "aqls": settings.aqls}
+
+
+def shown(lot: int | None, settings: Settings) -> dict:
+    """The arguments for the "Tools used" box."""
+    aqls = {f"aql_{name}": aql_text(value) for name, value in settings.aqls.items()}
+    return {**({"lot_size": lot} if lot is not None else {}), **({"level": settings.level} if settings.level else {}), **aqls}
+
+
+def defaults_used(settings: Settings, plan: dict) -> str:
+    """Say which AQLs the question left open, when it named others."""
+    missing = [f"AQL {aql_text(plan[name]['aql'])} for {name}" for name in LEVELS if name not in settings.aqls]
+    return f" You didn't give every AQL, so I used {' and '.join(missing)}." if settings.aqls and missing else ""
+
+
+def sample_words(size: int, lot: int) -> str:
+    return f"check all {lot:,} units" if size >= lot else f"sample {size:,} units"
+
+
 def answer_sample_plan(question: str) -> dict:
     tool = "aql_sample_plan"
-    lot, unclear = find_lot_size(question)
-    other = special_terms(question)
-    if other:
-        return reply(f"I can't calculate this: my table only covers General Inspection Level II with AQL 0 / 2.5 / 4.0, "
-                     f"not {other}.", tool, {}, ok=False)
+    settings = read_settings(question)
+    lot, unclear = find_lot_size(settings.rest)
+    if problem := settings_problem(settings):
+        return reply(problem, tool, shown(lot, settings), ok=False)
     if lot is None:
         return reply(f"{ASK_WHICH_LOT} Which one is the lot?" if unclear else
-                     f"{ASK_LOT} I need the number of units to look up the sample size.", tool, {}, ok=False)
+                     f"{ASK_LOT} I need the number of units to look up the sample size.", tool, shown(None, settings), ok=False)
     try:
-        plan = _aql_sample_plan(lot)
+        plan = _aql_sample_plan(lot, **used_settings(settings))
     except ToolError as e:
-        return reply(str(e), tool, {"lot_size": lot}, ok=False)
-    return reply(f"For a lot of {lot:,} units, sample {plan['sample_size']} units "
-                 f"(General Inspection Level II, {plan['lot_range']}). "
-                 f"Major (AQL 2.5): accept {plan['major']['accept']}, reject at {plan['major']['reject']}. "
-                 f"Minor (AQL 4.0): accept {plan['minor']['accept']}, reject at {plan['minor']['reject']}. "
-                 f"Critical (AQL 0): accept 0, reject at 1.", tool, {"lot_size": lot})
+        return reply(str(e), tool, shown(lot, settings), ok=False)
+    major, minor, critical = plan["major"], plan["minor"], plan["critical"]
+    sizes = {part["sample_size"] for part in (major, minor, critical)}
+    where = f"(General Inspection Level {plan['level']}, {plan['lot_range']})"
+    if plan["level"].startswith("S"):
+        where = where.replace("General", "Special")
+
+    def limits(name: str, part: dict) -> str:
+        size = f"{sample_words(part['sample_size'], lot)}, " if len(sizes) > 1 else ""
+        return f"{name} (AQL {aql_text(part['aql'])}): {size}accept {part['accept']}, reject at {part['reject']}."
+
+    if len(sizes) == 1:
+        start = f"For a lot of {lot:,} units, {sample_words(plan['sample_size'], lot)} {where}."
+    else:
+        start = f"For a lot of {lot:,} units, the sample size is not the same for every defect type {where}."
+    text = " ".join([start, limits("Major", major), limits("Minor", minor), limits("Critical", critical)])
+    return reply(text + defaults_used(settings, plan), tool, shown(lot, settings), from_guide=plan["from_guide"])
 
 
 def answer_judgement(question: str) -> dict:
     tool = "judge_inspection"
-    lot, lot_unclear = find_lot_size(question)
-    counts, unclear = find_counts(question)
-    other = special_terms(question)
-    if other:
-        return reply(f"I can't judge this: my table only covers General Inspection Level II with AQL 0 / 2.5 / 4.0, "
-                     f"not {other}.", tool, {}, ok=False)
+    settings = read_settings(question)
+    lot, lot_unclear = find_lot_size(settings.rest)
+    counts, unclear = find_counts(settings.rest)
+    if problem := settings_problem(settings):
+        return reply(problem, tool, {**shown(lot, settings), **counts}, ok=False)
     if unclear or not counts:
         return reply("I couldn't read the defect counts for certain. Please write them like this: "
-                     "\"lot of 2,000, 0 critical, 6 major, 11 minor\".", tool, {}, ok=False)
+                     "\"lot of 2,000, 0 critical, 6 major, 11 minor\".", tool, shown(lot, settings), ok=False)
     if lot is None:
         return reply(f"{ASK_WHICH_LOT} Which one is the lot?" if lot_unclear else
-                     f"{ASK_LOT} I need it to look up the limits.", tool, counts, ok=False)
+                     f"{ASK_LOT} I need it to look up the limits.", tool, {**shown(None, settings), **counts}, ok=False)
     full = {level: counts.get(level, 0) for level in LEVELS}
+    arguments = {**shown(lot, settings), **full}
     try:
-        r = _judge_inspection(lot, full["critical"], full["major"], full["minor"])
+        r = _judge_inspection(lot, full["critical"], full["major"], full["minor"], **used_settings(settings))
     except ToolError as e:
-        return reply(str(e), tool, {"lot_size": lot, **full}, ok=False)
-    plan = _aql_sample_plan(lot)
-    parts = [f"{level} {full[level]} found, reject at {plan[level]['reject']}"
-             + (" (too many)" if level in r["failed_levels"] else "") for level in LEVELS]
-    text = (f"**{r['result']}.** For a lot of {lot:,} units with a sample of {r['sample_size']}: "
-            + "; ".join(parts) + ".")
-    missing = [level for level in LEVELS if level not in counts]
+        return reply(str(e), tool, arguments, ok=False)
+    plan = r["plan"]
+    sizes = {name: plan[name]["sample_size"] for name in LEVELS}
+    same = len(set(sizes.values())) == 1
+    parts = [f"{name} {full[name]} found" + ("" if plan["from_guide"] else f" (AQL {aql_text(plan[name]['aql'])})")
+             + f", reject at {plan[name]['reject']}" + (" (too many)" if name in r["failed_levels"] else "")
+             for name in LEVELS]
+    level = "" if plan["from_guide"] else f" at Level {plan['level']}"
+    limits = " Limits: Level II, AQL 0 / 2.5 / 4.0." if plan["from_guide"] else ""       # so a missed setting is visible
+    checked = f" with a sample of {r['sample_size']:,}" if same else ""
+    text = f"**{r['result']}.** For a lot of {lot:,} units{level}{checked}: " + "; ".join(parts) + "." + limits
+    if not same:
+        text += (" The sample size is not the same for every defect type: "
+                 + ", ".join(f"{name} {size:,} units" for name, size in sizes.items())
+                 + ". This result is only correct if you counted each type in its own sample size.")
+    missing = [name for name in LEVELS if name not in counts]
     if missing:
         text += f" You gave no count for {' or '.join(missing)}, so I used 0."
-    return reply(text, tool, {"lot_size": lot, **full})
+    return reply(text + defaults_used(settings, plan), tool, arguments, from_guide=plan["from_guide"])
 
 
 CALCULATORS = {"aql_sample_plan": answer_sample_plan, "judge_inspection": answer_judgement}
@@ -155,14 +217,25 @@ def asks_for_verdict(question: str) -> bool:
     return bool(re.search(r"\d", q) and re.search(r"\b(pass(es|ed)?|fail(s|ed)?|ship|accept(ed|able)?|found)\b", q))
 
 
+def asks_for_plan(question: str, rest: str) -> bool:
+    """A lot with its own level or AQL: "level III, lot of 2,000". Clear enough without the model."""
+    return bool(len(rest.split()) <= 8 or re.search(r"\b(how many|sampl\w+|sample size|accept|reject)\b", question.lower()))
+
+
 def agent_answer(question: str, top_k: int = TOP_K, source: str | None = None) -> dict:
     # The calculators use the AQL guide, so they stay out of a search limited to another document.
     calculators_allowed = source in (None, AQL_SOURCE["source"])
-    lot, lot_unclear = find_lot_size(question)
-    counts, counts_unclear = find_counts(question)
+    settings = read_settings(question)
+    lot, lot_unclear = find_lot_size(settings.rest)
+    counts, counts_unclear = find_counts(settings.rest)
     has_lot, has_counts = lot is not None or lot_unclear, bool(counts or counts_unclear)
-    if calculators_allowed and has_counts and (has_lot or asks_for_verdict(question)):
-        return answer_judgement(question)          # an obvious calculation: no model needed
+    if has_counts and (has_lot or asks_for_verdict(question)):       # an obvious calculation: no model needed
+        if not calculators_allowed:                # and the model must not judge it from another document
+            return reply(f"To calculate this I need the AQL table. Set \"Search in\" to \"All documents\" or "
+                         f"\"{AQL_SOURCE['source']}\".", "judge_inspection", shown(lot, settings), ok=False)
+        return answer_judgement(question)
+    if calculators_allowed and has_lot and settings and asks_for_plan(question, settings.rest):
+        return answer_sample_plan(question)
     if not is_answerable(retrieve(question, top_k=1, source=source), MIN_SCORE, question):
         return {"answer": NOT_FOUND, "chunks": [], "answered": False, "trace": [], "mode": "refused"}
     if calculators_allowed and has_lot:

@@ -4,6 +4,7 @@ Everything after this file sees one complete question, so nothing else needs a m
 
     numbers     code combines them with the previous question. The model is not involved:
                 a lot size it remembered wrongly could turn FAIL into PASS.
+                The inspection level and the AQLs stay the same until the user changes them.
     documents   the model rewrites the question. A number that was not said before is rejected.
 
 The app shows the completed question, so a wrong guess is visible.
@@ -12,11 +13,13 @@ import re
 
 import ollama
 
+from aql_settings import Settings, bind_loose_aql, read_settings
 from generate import OLLAMA_MODEL
-from question_parser import LEVELS, NUM, UNITS, find_counts, find_lot_size, special_terms, to_int
+from question_parser import LEVELS, NUM, UNITS, find_counts, find_lot_size, to_int
 
 ASK_LOT = "What is the lot size?"
 ASK_WHICH_LOT = "I found more than one possible lot size."
+ASK_AQL_TYPE = "I can't read the AQL for certain: is it for critical, major or minor defects?"
 
 OPENER = re.compile(r"^(?:ok(?:ay)?|and|but|so|then|also|what about|how about|what if|if|why|for how|with)\b", re.I)
 POINTS_BACK = re.compile(r"\b(it|its|that|this|those|these|they|them|ones?)\b", re.I)
@@ -51,43 +54,80 @@ def verdict_question(lot: int, counts: dict[str, int], extra: str = "") -> str:
     return f"A lot of {lot:,} units had {found} defects{extra}. Does it pass?"
 
 
+ABOUT_A_RULE = re.compile(r"\b(why|what (?:is|are|does)|when|which|who|mean|means|used for)\b", re.I)
+
+
+def changes_settings(question: str) -> bool:
+    """"What about level III?" or only "level III", but not "What is level III?"."""
+    return not ABOUT_A_RULE.search(question) and (is_followup(question) or len(question.split()) <= MAX_WORDS)
+
+
+def with_settings(question: str, settings: Settings) -> str:
+    """The question with the level and AQLs from before, when it gives none of its own."""
+    return f"{question.strip().rstrip('?.! ')}{settings.text()}?" if settings else question
+
+
+ADDS = re.compile(r"(?<!or )\b(?:more(?! than| or)|extra|additional|further|another|plus)\b", re.I)
+
+
+def added(question: str) -> dict[str, int]:
+    """"3 more major", "another 4 major", "another critical": counts to add to the old ones."""
+    if not ADDS.search(question):
+        return {}
+    q = re.sub(r"\b(?:another|an extra|an additional)\s+(?=(?:critical|major|minor)\b)", "1 ", question, flags=re.I)
+    counts, unclear = find_counts(ADDS.sub(" ", q))
+    return {} if unclear else counts
+
+
 def combine_numbers(question: str, previous: dict) -> str | None:
     """The complete calculation, or None when this isn't about the previous numbers."""
     from agent import asks_for_verdict
-    old_lot, _ = find_lot_size(previous["question"])
-    old_counts, _ = find_counts(previous["question"])
-    was_asked = previous["answer"].startswith((ASK_LOT, ASK_WHICH_LOT))
-    lot, lot_unclear = find_lot_size(question)
-    counts, counts_unclear = find_counts(question)
-    if lot_unclear or counts_unclear or (lot and counts) or (old_lot is None and not was_asked):
-        return None                       # complete already, unclear, or nothing to build on
+    old, new = read_settings(previous["question"]), read_settings(question)
+    old_lot, _ = find_lot_size(old.rest)
+    old_counts, _ = find_counts(old.rest)
+    was_asked = previous["answer"].startswith((ASK_LOT, ASK_WHICH_LOT, ASK_AQL_TYPE))
+    lot, lot_unclear = find_lot_size(new.rest)
+    counts, counts_unclear = find_counts(new.rest)
+    if not new:
+        new = bind_loose_aql(old, question) or new
+    if lot_unclear or (old_lot is None and not was_asked):
+        return None                       # unclear, or nothing to build on
+    settings = old.updated(new)
+    extra = settings.text()
+    if old_lot and old_counts and lot is None and (more := added(new.rest)):
+        return verdict_question(old_lot, {**old_counts, **{k: old_counts.get(k, 0) + n for k, n in more.items()}}, extra)
+    if counts_unclear:                    # with the lot, the calculator asks for the counts. The model stays out of it.
+        about_numbers = OPENER.search(question.strip()) or re.search(r"\d", question)
+        return f"{question.strip().rstrip('?.! ')} (lot of {old_lot:,}){extra}?" if old_lot and lot is None and about_numbers else None
 
+    if lot and counts:                    # complete, but "and a lot of 900 with 4 major?" keeps the level and AQLs
+        return verdict_question(lot, counts, extra) if extra and OPENER.search(question.strip()) else None
     only = ONLY_A_NUMBER.match(question.strip())
-    if only and not counts and (new_lot := to_int(only.group(1))) is not None:
-        return verdict_question(new_lot, old_counts) if old_counts else sample_question(new_lot)
+    if only and not counts and not new and (new_lot := to_int(only.group(1))) is not None:
+        return verdict_question(new_lot, old_counts, extra) if old_counts else sample_question(new_lot, extra)
+    if lot is not None and new and changes_settings(question):          # "and 900 units at level III?"
+        return verdict_question(lot, old_counts, extra) if old_counts else sample_question(lot, extra)
+    if lot is not None:                   # names its own lot, so only the level and AQLs can be missing
+        return question if new or not is_followup(question) else with_settings(question, old)
     if old_lot is None:
         return None
-    if lot is not None:
-        return question                   # names its own lot, so it is complete
-    if counts and OPENER.search(question.strip()):   # "and with 11 minor?" changes one count, the rest stay
-        return verdict_question(old_lot, {**old_counts, **counts})
-    if counts and asks_for_verdict(question):
-        return verdict_question(old_lot, counts)     # a new list of counts for the same lot
-    if is_followup(question):
-        other = special_terms(question)
-        if other:                         # the calculator then says it doesn't cover this
-            extra = f" with {other}"
-            return verdict_question(old_lot, old_counts, extra) if old_counts else sample_question(old_lot, extra)
-        if old_counts and re.match(r"(?:ok(?:ay)?|and|but|so)?[\s,]*why\b", question, re.I):
-            return previous["question"]   # the verdict lists its reasons
+    # "and with 11 minor?" changes one count, the rest stay. A level that isn't repeated stays too:
+    # dropping "2 critical" could turn FAIL into PASS. The page shows how the question was understood.
+    if counts and (OPENER.search(question.strip()) or asks_for_verdict(question)):
+        return verdict_question(old_lot, {**old_counts, **counts}, extra)
+    if new and changes_settings(question):
+        return verdict_question(old_lot, old_counts, extra) if old_counts else sample_question(old_lot, extra)
+    if old_counts and re.match(r"(?:ok(?:ay)?|and|but|so)?[\s,]*why\b", question, re.I):
+        return previous["question"]       # the verdict lists its reasons
     return None
 
 
 def is_calculation(question: str) -> bool:
     """Defect counts with a lot size or a pass/fail question. The model must not touch these."""
     from agent import asks_for_verdict
-    lot, lot_unclear = find_lot_size(question)
-    counts, unclear = find_counts(question)
+    rest = read_settings(question).rest
+    lot, lot_unclear = find_lot_size(rest)
+    counts, unclear = find_counts(rest)
     return bool(counts or unclear) and bool(lot is not None or lot_unclear or asks_for_verdict(question))
 
 
@@ -120,4 +160,10 @@ def complete(question: str, previous: dict | None) -> str:
         return combined
     if is_calculation(question):
         return question                   # its "it" is the lot ("does it pass?"), not something said before
-    return rewrite(question, previous) if is_followup(question) else question
+    if not is_followup(question):
+        return question
+    text = rewrite(question, previous)
+    old = read_settings(previous["question"])
+    if old and find_lot_size(text)[0] is not None and not read_settings(text):
+        return with_settings(text, old)   # the model left out the level or AQL
+    return text

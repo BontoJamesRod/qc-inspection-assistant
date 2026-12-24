@@ -57,6 +57,30 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     texts = [c["text"] for c in retrieve("What color are the buttons?")]
     check("a new version replaces the old one", len(texts) == 1 and "green" in texts[0])
 
+    library.add_document("client [a].pdf", pdf("Buttons must be red."))
+    texts = [c["text"] for c in retrieve("What color are the buttons?")]
+    check("the same name in small letters is the same document", len(texts) == 1 and "red" in texts[0]
+          and library.my_documents() == ["Client _A_.pdf"])
+    with (library.MY_DOCS_DIR / "Client _A_.pdf").open("rb"):
+        if sys.platform == "win32":           # only Windows locks an open file
+            check("an open file: replacing is refused", refused("Client [A].pdf", pdf("Buttons must be pink."), "another program"))
+            check("and nothing changed", "red" in retrieve("What color are the buttons?")[0]["text"])
+            try:
+                library.remove_document("Client _A_.pdf")
+                check("an open file: removing is refused", False)
+            except library.DocumentError:
+                check("an open file: removing is refused", "red" in retrieve("What color are the buttons?")[0]["text"])
+    check("two long names stay different", library.safe_name("a" * 90 + "1.pdf") != library.safe_name("a" * 90 + "2.pdf"))
+
+    size = store.get_client().get_max_batch_size()
+    many = [{"id": f"big_{i}", "text": f"line {i}", "source": "big.pdf", "page": 1} for i in range(size + 5)]
+    store.replace_document("big.pdf", many, [[1.0] + [0.0] * 383] * len(many))
+    count = lambda: len(store.get_collection().get(where={"source": "big.pdf"}, include=[])["ids"])  # noqa: E731
+    check("a very large document can be stored", count() == size + 5)
+    store.replace_document("big.pdf", many[:3], [[1.0] + [0.0] * 383] * 3)
+    check("a shorter version leaves nothing behind", count() == 3)
+    store.delete_document("big.pdf")
+
     check("not a PDF", refused("x.pdf", b"hello", "can't be read"))
     check("scan with no text", refused("scan.pdf", pdf(""), "scan"))
     check("sample names are protected", refused("aql_sampling_guide.pdf", pdf("hi"), "same name"))
