@@ -67,8 +67,8 @@ check("a question with its own lot is left alone", complete("And how many do I s
 check("level III is passed on", complete("What about level III?", SAMPLE),
       "How many units do I sample for a lot of 600 units at inspection level III?")
 for q in ["Sample size for a lot of 600 at level III?", "How many do I sample for a lot of 600 at level III?"]:
-    check(f"a sample size after a verdict is not a new verdict: {q}", complete(q, VERDICT),
-          "How many units do I sample for a lot of 600 units at inspection level III?")
+    check(f"a sample size after a verdict is not a new verdict: {q}",
+          "sample 125 units" in agent_answer(complete(q, VERDICT))["answer"], True)
 check("level III is calculated", "sample 125 units" in answer_sample_plan(complete("What about level III?", SAMPLE))["answer"], True)
 
 # The level and the AQLs stay until the user changes them

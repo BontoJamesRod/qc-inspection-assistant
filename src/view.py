@@ -99,8 +99,8 @@ h1 { letter-spacing: -.01em; }
   .record tbody tr + tr { border-top: 1px solid var(--line); }
   .record tbody tr + tr > * { border: 0; }
   .record tbody th, .record tbody td { display: block; padding: 0; text-align: left; order: 2; }
-  .record tbody th:first-child { flex: 1 0 45%; padding: 0; order: 0; }
-  .record tbody td.state { order: 1; }
+  .record tbody th:first-child { flex: 1 0 35%; padding: 0; order: 0; }
+  .record tbody td.state { order: 1; flex: 1 0 40%; text-align: right; }
   .record tbody td.scale { flex: 1 0 100%; width: auto; order: 3; margin-top: .3rem; }
   .record tbody td[data-label]::before { content: attr(data-label); display: block; font: 400 .85rem/1.3 "Source Sans", sans-serif; color: var(--muted); }
 }
