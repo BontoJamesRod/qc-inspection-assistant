@@ -130,6 +130,19 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     check("it is answered back in the chat, once", len(replies(app)) == 2 and len(app.session_state["messages"]) == 4
           and replies(app)[-1].startswith("**FAIL.** For a lot of 2,000") and app.session_state["pending"] is None)
 
+    # Text from a PDF or the model may not load a picture from the internet
+    picture = "![x](http://example.invalid/a.png)"
+    message = {**app.session_state["messages"][-1], "id": "p", "content": picture,
+               "rule": {"text": picture, "source": "a.pdf", "page": 1},
+               "sources": [{"source": "a.pdf", "page": 1, "score": 0.5, "text": picture, "scanned": False}]}
+    before = app.session_state["messages"]
+    app.session_state["messages"] = [*before[:-1], message]
+    app.run()
+    shown = [e.value for kind in (app.markdown, app.caption, app.info) for e in kind if "example.invalid" in e.value]
+    check("pictures in answers, rules and sources stay text", len(shown) == 3 and not any("![x]" in t for t in shown))
+    app.session_state["messages"] = before
+    app.run()
+
     app.radio[0].set_value(REPORT).run()
     button("Clear the form").click().run()
     check("the form can be cleared", app.text_input(key="form_inspector").value == ""

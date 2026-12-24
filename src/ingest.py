@@ -5,9 +5,8 @@
 Run this once, and again whenever you add or change documents:
     python src/ingest.py
 """
-import time
-
 import sys
+import time
 
 from chunker import CHUNK_OVERLAP, CHUNK_SIZE, chunk_pages
 from embedder import EMBEDDING_MODEL, embed_texts

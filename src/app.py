@@ -19,7 +19,7 @@ from agent import agent_answer
 from followup import complete
 from generate import NOT_FOUND, OLLAMA_MODEL, answer
 from library import MAX_MB, MAX_SCANNED_PAGES, DocumentError, add_document, my_documents, remove_document
-from report import answer_warnings, chat_markdown, file_name, inspection_pdf, make_report, reason
+from report import answer_warnings, chat_markdown, file_name, formatted, inspection_pdf, make_report, plain, reason
 from retrieve import MIN_SCORE, TOP_K
 from sources import check_citations, source_list
 from store import get_collection
@@ -129,7 +129,7 @@ def save_feedback(index: int) -> None:
 def show_answer_details(message: dict, index: int) -> None:
     """The whole rule if the answer skipped part of it, how a follow-up was understood, sources and feedback."""
     if rule := message["rule"]:
-        st.info(f"**The rule in full** ({rule['source']}, p.{rule['page']}): {rule['text']}")
+        st.info(f"**The rule in full** ({rule['source']}, p.{rule['page']}): {plain(rule['text'])}")
     if message["understood"] != message["question"]:
         st.caption(f"Understood as: {message['understood']}")
     for warning in answer_warnings(message):
@@ -141,7 +141,7 @@ def show_answer_details(message: dict, index: int) -> None:
             for s in message["sources"]:
                 st.markdown(f"**{s['source']}, page {s['page']}** · match {s['score']:.2f}"
                             + (" · read from a scan" if s["scanned"] else ""))
-                st.caption(" ".join(s["text"].split()))
+                st.caption(plain(" ".join(s["text"].split())))     # as typed: a PDF must not add pictures or links here
     if message.get("trace"):
         with st.expander(f"🔧 Tools used · {message['mode']}"):
             for t in message["trace"]:
@@ -287,8 +287,11 @@ with st.sidebar:
         left, right = st.columns([4, 1], vertical_alignment="center")
         left.caption(name)
         if right.button("✕", key=f"remove_{name}", help=f"Remove {name}"):
-            remove_document(name)
-            st.session_state.upload_results = []
+            try:
+                remove_document(name)
+                st.session_state.upload_results = []
+            except DocumentError as e:
+                st.session_state.upload_results = [("error", str(e))]
             st.rerun()
 
 if page != "💬 Chat":
@@ -304,7 +307,7 @@ st.caption("Answers questions from inspection checklists, with page-level source
 # Show the chat history (Streamlit re-runs this script on every click)
 for i, message in enumerate(st.session_state.messages):
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        st.markdown(formatted(message["content"]))
         if message["role"] == "assistant":
             show_answer_details(message, i)
 
