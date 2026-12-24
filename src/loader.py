@@ -14,6 +14,8 @@ from pathlib import Path
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
+from layout import read_layouts
+
 # Default folder with our sample documents (relative to the project root)
 DOCS_DIR = Path(__file__).resolve().parent.parent / "data" / "sample_docs"
 # Your own PDFs, added in the app. Ignored by Git, so they are never pushed.
@@ -45,11 +47,12 @@ def load_pdf(pdf_path: Path, progress=None) -> list[dict]:
     if numbers:
         from ocr import read_scans      # only loaded when a document needs it
         scans = read_scans(pdf_path, numbers, progress)
+    layouts = read_layouts(pdf_path, skip=set(numbers))      # pages with tables or columns
     pages = []
     # enumerate(..., start=1) because people count pages from 1, not 0
     for page_number, page in enumerate(reader.pages, start=1):
         scan = scans.get(page_number)
-        text = scan["text"] if scan else clean_text(page.extract_text() or "")
+        text = scan["text"] if scan else clean_text(layouts.get(page_number) or page.extract_text() or "")
         if not text:
             # Blank, or a scan with nothing readable: skip it (and say so)
             print(f"  warning: no text found on {pdf_path.name} page {page_number}")
