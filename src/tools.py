@@ -58,9 +58,6 @@ def guide_plan(lot_size: int) -> dict | None:
 def standard_plan(lot_size: int, level: str, aqls: dict) -> dict:
     """The plan from the general table. Each defect type can have its own sample size."""
     low, high, letter = code_letter(lot_size, level)
-    if letter == "?":
-        raise ToolError(f"I can't give a sure answer for Level {level} with a lot of {lot_size:,} units: my sources for "
-                        f"the general ISO 2859-1 table do not agree here. Please check the standard itself.")
     result = {"lot_range": lot_range(low, high)}
     for name, aql in aqls.items():
         if name == "critical" and aql == 0:
@@ -68,12 +65,7 @@ def standard_plan(lot_size: int, level: str, aqls: dict) -> dict:
         if aql not in AQLS:
             raise ToolError(f"My table has no AQL {aql_text(aql)} for {name} defects. "
                             f"It covers AQL {', '.join(aql_text(a) for a in AQLS)}, and AQL 0 for critical defects only.")
-        found = plan(letter, aql)
-        if found is None:
-            raise ToolError(f"I can't give a sure answer for AQL {aql_text(aql)} ({name} defects), Level {level}, with a lot "
-                            f"of {lot_size:,} units: my sources for the general ISO 2859-1 table do not agree here. "
-                            f"Please check the standard itself.")
-        sample, accept = found                        # a sample as big as the lot means: check every unit
+        sample, accept = plan(letter, aql)            # a sample as big as the lot means: check every unit
         result[name] = {"aql": aql, "sample_size": min(sample, lot_size), "accept": accept, "reject": accept + 1}
     if aqls["critical"] == 0:
         biggest = max(result[name]["sample_size"] for name in ("major", "minor"))

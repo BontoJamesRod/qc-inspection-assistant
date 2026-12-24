@@ -87,11 +87,10 @@ SECOND_SOURCE = {
     6.5: [(2, 0)] * 2 + [(8, 1), (8, 1), (13, 2), (20, 3), (32, 5), (50, 7), (80, 10), (125, 14)] + [(200, 21)] * 6,
     10.0: [(5, 1)] * 3 + [(8, 2), (13, 3), (20, 5), (32, 7), (50, 10), (80, 14)] + [(125, 21)] * 7,
 }
-REFUSED_CELLS = {("H", 0.65), ("G", 1.0), ("F", 1.5), ("E", 2.5), ("D", 4.0), ("C", 6.5)}
 check("the second source covers every AQL", tuple(SECOND_SOURCE) == AQLS)
 for aql, cells in SECOND_SOURCE.items():
     wrong = [letter for letter, cell in zip(ORDER, cells, strict=True)
-             if table_plan(letter, aql) != (None if (letter, aql) in REFUSED_CELLS else cell)]
+             if table_plan(letter, aql) != cell]
     check(f"AQL {aql}: every cell matches the second source", not wrong)
 
 # Structure: sizes and accept numbers only go up, and lot ranges have no holes
@@ -130,8 +129,7 @@ check("critical AQL 0 is checked on the biggest sample", numbers(200000, "critic
 for lot, want in [(150, 20), (151, 32), (280, 32), (35001, 500), (150000, 500), (150001, 500), (900000, 500)]:
     check(f"lot {lot}: major sample {want}", numbers(lot, "major")[0] == want)
 check("level III, lot 2,000 -> 200, major 10/11", numbers(2000, "major", "III") == (200, 10, 11))
-check("level I, lot 200 -> refused at 2.5 (letter E)", raises(aql_sample_plan, 200, "I"))
-check("level S-2, lot 2,000 at AQL 4.0 -> letter D is refused", raises(aql_sample_plan, 2000, "S-2"))
+check("level S-2, lot 2,000 at AQL 4.0 -> letter D uses plan E (13, 1/2)", numbers(2000, "minor", "S-2") == (13, 1, 2))
 check("level S-4, lot 2,000 -> 32, major 2/3", numbers(2000, "major", "S-4") == (32, 2, 3))
 
 # A sample as big as the lot: check every unit
@@ -139,9 +137,19 @@ check("lot 4: check all 4", numbers(4, "major") == (4, 0, 1))
 check("lot 5: check all 5", numbers(5, "major") == (5, 0, 1))
 check("lot 6: sample 5", numbers(6, "major") == (5, 0, 1))
 
-# Where the sources disagree there is no answer
-for lot, level, aqls in [(281, "I", {}), (600000, "I", {}), (30, "II", {}), (60, "II", {}), (400, "II", {"major": 0.65})]:
-    check(f"sources disagree: lot {lot}, level {level}, {aqls or 'defaults'} is refused", raises(aql_sample_plan, lot, level, aqls))
+# One web source differs in 15 cells (see aql_table.py). The tables are regular, which shows who is right.
+def cell(row: int, column: int) -> str:
+    return PLANS[ORDER[row]][1].split()[column]
+
+
+shifted = [(ORDER[r], AQLS[c]) for r in range(len(ORDER) - 1) for c in range(1, len(AQLS))
+           if cell(r, c) != cell(r + 1, c - 1) and not (r == 0 and cell(1, c - 1) == "^")]      # nothing is above row A
+check(f"every row is the row above moved one step to the left {shifted}", not shifted)
+check("from 51 units up, Level I is two letters before Level II",
+      all(ORDER.index(row[4]) == ORDER.index(row[5]) - 2 for row in rows[4:]))
+for lot, level, name, want in [(60, "II", "major", (20, 1, 2)), (30, "II", "minor", (13, 1, 2)), (400, "I", "major", (20, 1, 2)),
+                               (2000, "I", "major", (50, 3, 4)), (200, "I", "major", (20, 1, 2)), (600000, "I", "major", (500, 21, 22))]:
+    check(f"lot {lot}, level {level}, {name} -> {want}", numbers(lot, name, level) == want)
 
 check("standard table: 2 major in lot 200 -> PASS", judge_inspection(200, 0, 2, 0)["result"] == "PASS")
 check("standard table: 3 major in lot 200 -> FAIL", judge_inspection(200, 0, 3, 0)["failed_levels"] == ["major"])

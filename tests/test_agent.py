@@ -25,6 +25,9 @@ def check(name: str, condition: bool, detail: object = "") -> None:
 
 
 VERDICTS = [
+    ("A lot of 60 units had 1 major defect. Does it pass?", "PASS"), ("A lot of 60 units had 2 major defects. Does it pass?", "FAIL"),
+    ("Level I lot of 600 with 3 major defects", "FAIL"), ("Lot of 600, twenty-one major. Pass?", "FAIL"),
+    ("Lot of 600 has 2 majors and 1 crit. Pass?", "FAIL"), ("Lot of 600, critical - 1, 2 minor. Pass?", "FAIL"),
     ("Does a lot of 600 with 6 major defects pass?", "FAIL"),       # the model once said "passes"
     ("Does a lot of 600 with 5 major defects pass?", "PASS"),
     ("A lot of 2,000 had 2 critical defects, 3 major and 4 minor. Does it pass?", "FAIL"),
@@ -61,8 +64,11 @@ for q, want in VERDICTS:
     check(q, r["answered"] and r["answer"].startswith(f"**{want}.**"), r["answer"])
 
 REFUSED = [
-    "A lot of 60 units had 1 major defect. Does it pass?",          # the sources disagree about this cell
-    "Level I lot of 600 with 3 major defects",                      # the sources disagree
+    "Lot of 600, critical defect found, 2 major. Pass?",            # how many critical?
+    "Lot of 600 with several major defects and 3 minor, pass?",
+    "Lot of 600, critical defect found. Pass?",
+    "Order 4512: 600 units, 9 major. Pass?",                        # which one is the lot?
+    "We sampled 315 units and found 6 major. Pass?",                # a sample, not a lot
     "Lot of 600 at AQL 1.5 with 3 major defects",                   # AQL 1.5 for which type?
     "Lot of 600 with 3 major defects at AQL 1.5",
     "Lot of 600 with 3 major defects, AQL: 1.0",

@@ -113,9 +113,9 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
           and app.text_input(key="form_inspector").value == "张伟" and app.number_input(key="form_minor").value == 3
           and app.text_area(key="form_notes").value == "2 x broken seam" and app.success)
 
-    app.number_input(key="form_lot").set_value(100)
+    app.number_input(key="form_lot").set_value(1)
     button("Make the report").click().run()
-    check("outside the table: no result and no PDF", "outside the AQL" in app.error[0].value and not app.success
+    check("outside the table: no result and no PDF", "too small for the AQL" in app.error[0].value and not app.success
           and "⬇️ Download the PDF" not in downloads() and "pdf" not in app.session_state["report"])
 
     # A question that still waits for its answer

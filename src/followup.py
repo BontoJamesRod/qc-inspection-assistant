@@ -67,6 +67,18 @@ def with_settings(question: str, settings: Settings) -> str:
     return f"{question.strip().rstrip('?.! ')}{settings.text()}?" if settings else question
 
 
+ADDS = re.compile(r"(?<!or )\b(?:more(?! than| or)|extra|additional|further|another|plus)\b", re.I)
+
+
+def added(question: str) -> dict[str, int]:
+    """"3 more major", "another 4 major", "another critical": counts to add to the old ones."""
+    if not ADDS.search(question):
+        return {}
+    q = re.sub(r"\b(?:another|an extra|an additional)\s+(?=(?:critical|major|minor)\b)", "1 ", question, flags=re.I)
+    counts, unclear = find_counts(ADDS.sub(" ", q))
+    return {} if unclear else counts
+
+
 def combine_numbers(question: str, previous: dict) -> str | None:
     """The complete calculation, or None when this isn't about the previous numbers."""
     from agent import asks_for_verdict
@@ -78,10 +90,15 @@ def combine_numbers(question: str, previous: dict) -> str | None:
     counts, counts_unclear = find_counts(new.rest)
     if not new:
         new = bind_loose_aql(old, question) or new
-    if lot_unclear or counts_unclear or (old_lot is None and not was_asked):
+    if lot_unclear or (old_lot is None and not was_asked):
         return None                       # unclear, or nothing to build on
     settings = old.updated(new)
     extra = settings.text()
+    if old_lot and old_counts and lot is None and (more := added(new.rest)):
+        return verdict_question(old_lot, {**old_counts, **{k: old_counts.get(k, 0) + n for k, n in more.items()}}, extra)
+    if counts_unclear:                    # with the lot, the calculator asks for the counts. The model stays out of it.
+        about_numbers = OPENER.search(question.strip()) or re.search(r"\d", question)
+        return f"{question.strip().rstrip('?.! ')} (lot of {old_lot:,}){extra}?" if old_lot and lot is None and about_numbers else None
 
     if lot and counts:                    # complete, but "and a lot of 900 with 4 major?" keeps the level and AQLs
         return verdict_question(lot, counts, extra) if extra and OPENER.search(question.strip()) else None
@@ -94,10 +111,10 @@ def combine_numbers(question: str, previous: dict) -> str | None:
         return question if new or not is_followup(question) else with_settings(question, old)
     if old_lot is None:
         return None
-    if counts and OPENER.search(question.strip()):   # "and with 11 minor?" changes one count, the rest stay
+    # "and with 11 minor?" changes one count, the rest stay. A level that isn't repeated stays too:
+    # dropping "2 critical" could turn FAIL into PASS. The page shows how the question was understood.
+    if counts and (OPENER.search(question.strip()) or asks_for_verdict(question)):
         return verdict_question(old_lot, {**old_counts, **counts}, extra)
-    if counts and asks_for_verdict(question):
-        return verdict_question(old_lot, counts, extra)     # a new list of counts for the same lot
     if new and changes_settings(question):
         return verdict_question(old_lot, old_counts, extra) if old_counts else sample_question(old_lot, extra)
     if old_counts and re.match(r"(?:ok(?:ay)?|and|but|so)?[\s,]*why\b", question, re.I):

@@ -33,6 +33,8 @@ COUNTS = [   # question, expected counts (ASK = must be unclear)
     ("Lot of 600: critical zero major six minor three", {C: 0, J: 6, N: 3}),
     ("600 pcs major 6 minor 3 ok?", {J: 6, N: 3}),
     ("lot 600 6 major pass?", {J: 6}),
+    ("The 600 unit lot had 6 majors", {J: 6}),
+    ("Our 2,000 pcs order had 1 critical and 3 minor", {C: 1, N: 3}),
     ("Lot of 600 no major defects but one critical. Pass?", {J: 0, C: 1}),
     ("Lot of 600, no critical or major, 7 minor. Pass?", {C: 0, J: 0, N: 7}),
     ("Lot of 600 without any critical defects, 4 major. Pass?", {C: 0, J: 4}),
@@ -68,6 +70,7 @@ COUNTS = [   # question, expected counts (ASK = must be unclear)
     ("Lot of 600, 6 shirts have major defects. Pass?", ASK),
 ]
 LOTS = [
+    ("The lot had 6 major defects", None), ("The 600 unit lot had 6 majors", 600), ("The lot has 600 units", 600),
     ("Lot of 600 with 6 major", 600), ("lot size: 2,000", 2000), ("a 2k lot", 2000), ("An order of 1.2k units", 1200),
     ("80 units from a lot of 600", 600), ("Lot of 600, 80 units checked, 6 major", 600),
     ("We have 15,000 units. What is the sample size?", 15000), ("order no 4512, 600 units", 600),

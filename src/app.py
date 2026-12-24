@@ -16,14 +16,15 @@ import ollama
 import streamlit as st
 
 from agent import agent_answer
+from aql_table import AQLS, LEVEL_NAMES
 from followup import complete
 from generate import NOT_FOUND, OLLAMA_MODEL, answer
 from library import MAX_MB, MAX_SCANNED_PAGES, DocumentError, add_document, my_documents, remove_document
-from report import answer_warnings, chat_markdown, file_name, formatted, inspection_pdf, make_report, plain, reason
+from report import answer_warnings, chat_markdown, file_name, formatted, inspection_pdf, make_report, plain, reason, sample_text
 from retrieve import MIN_SCORE, TOP_K
 from sources import check_citations, source_list
 from store import get_collection
-from tools import ToolError
+from tools import ToolError, aql_text
 
 FEEDBACK_FILE = Path(__file__).resolve().parent.parent / "feedback" / "feedback.jsonl"
 
@@ -157,7 +158,8 @@ def show_answer_details(message: dict, index: int) -> None:
 # ---------- inspection report ----------
 
 EMPTY_FORM = {"form_reference": "", "form_inspector": "", "form_date": None, "form_lot": None,
-              "form_critical": None, "form_major": None, "form_minor": None, "form_notes": ""}
+              "form_critical": None, "form_major": None, "form_minor": None, "form_notes": "",
+              "form_level": "II", "form_major_aql": 2.5, "form_minor_aql": 4.0}
 
 
 def keep_values() -> None:
@@ -212,6 +214,10 @@ def report_page() -> None:
     for column, level in zip(st.columns(3), ("critical", "major", "minor")):
         column.number_input(f"{level.capitalize()} defects found", key=f"form_{level}", min_value=0, step=1,
                             value=None, placeholder="Type 0 if none")
+    left, middle, right = st.columns(3)
+    left.selectbox("Inspection level", LEVEL_NAMES, key="form_level", help="Level II is the normal choice.")
+    middle.selectbox("AQL for major", AQLS, key="form_major_aql", format_func=aql_text)
+    right.selectbox("AQL for minor", AQLS, key="form_minor_aql", format_func=aql_text)
     st.text_area("Defects and notes (optional)", key="form_notes", max_chars=20000, height=160,
                  placeholder="One per line, for example: 2 x broken seam, left sleeve")
     left, right = st.columns([3, 1])
@@ -230,7 +236,8 @@ def report_page() -> None:
         report = made["report"]
         box = st.success if report["result"] == "PASS" else st.error
         box(f"**{report['result']}.** {reason(report)} Lot of {report['lot_size']:,} units, "
-            f"sample of {report['sample_size']:,}.")
+            f"sample: {sample_text(report)}.")
+        st.caption(f"Limits from {report['source']}.")
         if made["unshown"]:
             st.warning("The PDF can't show these characters and has a code in their place: "
                        + ", ".join(f"{c} = U+{ord(c):04X}" for c in made["unshown"][:20])

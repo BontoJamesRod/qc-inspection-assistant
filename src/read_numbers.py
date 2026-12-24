@@ -112,7 +112,8 @@ def read_lot(q: str, nums: list[Num]) -> tuple[int | None, bool, set[int]]:
         if re.search(rf"\b{SAMPLED}\s+(?:only\s+|a total of\s+)?$|\bsamples?(?:\s+(?:size|of|is|was|were|:|=))*\s*[:=]?\s*$", before) \
                 or re.match(rf"\s*(?:{UNITS}\s+)?(?:(?:were|was|are|is)\s+)?(?:{SAMPLED}|samples?)\b", after):
             used.add(i)                                        # "80 units checked" is the sample
-        elif re.search(rf"\b{LOT}\b(?:\s+(?:size|quantity|qty|of|is|was|has|had|contains))+\s*[:=]?\s*$", before) \
+        elif re.search(rf"\b{LOT}\b(?:\s+(?:size|quantity|qty|of|is|was))+\s*[:=]?\s*$", before) \
+                or (unit and re.search(rf"\b{LOT}\s+(?:has|had|contains)\s+$", before) and not re.match(rf"\s*{UNITS}\s+(?:with\s+|of\s+)?(?:critical|major|minor)", after)) \
                 or re.search(rf"\b{LOT}\s+(?:no\.?\s*|number\s*|#\s*)?\S*\d\S*\s+of\s+$", before) \
                 or re.search(r"\b(?:lot|order)\s*(?:size|quantity|qty)\s*[:=]?\s*$", before) \
                 or re.match(rf"[\s-]*(?:{UNITS}[\s-]+)?{LOT}\b", after) \

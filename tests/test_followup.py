@@ -43,8 +43,20 @@ check("counts use the lot from before", complete("I found 6 major defects. Does 
       "A lot of 600 units had 6 major defects. Does it pass?")
 check("changing one count keeps the others", complete("And with 3 minor?", VERDICT),
       "A lot of 2,000 units had 1 major, 3 minor defects. Does it pass?")
-check("a new list of counts replaces the old one", complete("I found 2 major defects, does it pass?", VERDICT),
-      "A lot of 2,000 units had 2 major defects. Does it pass?")
+check("a level that isn't repeated is never dropped", complete("I found 2 major defects, does it pass?", VERDICT),
+      "A lot of 2,000 units had 2 major, 11 minor defects. Does it pass?")
+CRITICAL = {"question": "A lot of 600 had 2 critical and 3 major defects. Does it pass?", "answer": "**FAIL.**"}
+for q, want in [("I recounted: 5 major. Does it pass?", "2 critical, 5 major"), ("and 3 more major?", "2 critical, 6 major"),
+                ("And another 4 major?", "2 critical, 7 major"), ("plus another minor", "2 critical, 3 major, 1 minor"),
+                ("and 0 critical?", "0 critical, 3 major")]:
+    check(f"counts after 2 critical and 3 major: {q}", complete(q, CRITICAL), f"A lot of 600 units had {want} defects. Does it pass?")
+for q in ["And with several major?", "and more than 5 major?"]:
+    r = agent_answer(complete(q, CRITICAL))
+    check(f"unclear counts are asked for: {q}", (r["mode"], r["answered"]), ("calculator", False))
+for q in ["And what is a major defect?", "so is a hole a major defect?", "if a button is missing is that a major defect?"]:
+    check(f"a rule question is not a count: {q}", complete(q, CRITICAL), "MODEL")
+check("another document selected: the model doesn't judge",
+      agent_answer("Lot of 600 with 6 major defects. Pass?", source="garment_inspection_checklist.pdf")["mode"], "calculator")
 check("why: same calculation again", complete("Why?", VERDICT), VERDICT["question"])
 check("a complete question is left alone", complete("Lot of 900 with 2 major defects, does it pass?", VERDICT),
       "Lot of 900 with 2 major defects, does it pass?")

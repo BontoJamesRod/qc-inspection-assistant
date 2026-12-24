@@ -54,7 +54,17 @@ for lot in (281, 500, 501, 1200, 1201, 3200, 3201, 10000, 10001, 35000):
         same &= make_report("x", "", DAY, lot, *counts, "")["result"] == judge_inspection(lot, *counts)["result"]
 check("always the calculator's result", same)
 
-for lot, counts in ((100, (0, 0, 0)), (50000, (0, 0, 0)), (600, (-1, 0, 0)), (600, (0, None, 0))):
+r = make_report("x", "", DAY, 200_000, 0, 21, 22, "")
+text = one_line(PdfReader(io.BytesIO(inspection_pdf(r)[0])).pages[0].extract_text())
+check("a very large lot: every level has its own sample size", "critical 500 units, major 500 units, minor 315 units" in text
+      and r["failed_levels"] == ["minor"])
+check("the general table is not called the company's guide", "ISO 2859-1" in text and "not the company's guide" in text
+      and "aql_sampling_guide" not in text)
+r = make_report("x", "", DAY, 2000, 0, 6, 0, "", "III", 1.5, 4.0)
+check("another level and AQL", (r["levels"][1]["aql"], r["sample_size"], r["result"]) == ("1.5", 200, "PASS")
+      and "Level III" in r["source"])
+
+for lot, counts in ((1, (0, 0, 0)), (0, (0, 0, 0)), (600, (-1, 0, 0)), (600, (0, None, 0))):
     try:
         make_report("x", "", DAY, lot, *counts, "")
         refused = False

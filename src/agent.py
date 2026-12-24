@@ -184,8 +184,9 @@ def answer_judgement(question: str) -> dict:
              + f", reject at {plan[name]['reject']}" + (" (too many)" if name in r["failed_levels"] else "")
              for name in LEVELS]
     level = "" if plan["from_guide"] else f" at Level {plan['level']}"
+    limits = " Limits: Level II, AQL 0 / 2.5 / 4.0." if plan["from_guide"] else ""       # so a missed setting is visible
     checked = f" with a sample of {r['sample_size']:,}" if same else ""
-    text = f"**{r['result']}.** For a lot of {lot:,} units{level}{checked}: " + "; ".join(parts) + "."
+    text = f"**{r['result']}.** For a lot of {lot:,} units{level}{checked}: " + "; ".join(parts) + "." + limits
     if not same:
         text += (" The sample size is not the same for every defect type: "
                  + ", ".join(f"{name} {size:,} units" for name, size in sizes.items())
@@ -228,8 +229,11 @@ def agent_answer(question: str, top_k: int = TOP_K, source: str | None = None) -
     lot, lot_unclear = find_lot_size(settings.rest)
     counts, counts_unclear = find_counts(settings.rest)
     has_lot, has_counts = lot is not None or lot_unclear, bool(counts or counts_unclear)
-    if calculators_allowed and has_counts and (has_lot or asks_for_verdict(question)):
-        return answer_judgement(question)          # an obvious calculation: no model needed
+    if has_counts and (has_lot or asks_for_verdict(question)):       # an obvious calculation: no model needed
+        if not calculators_allowed:                # and the model must not judge it from another document
+            return reply(f"To calculate this I need the AQL table. Set \"Search in\" to \"All documents\" or "
+                         f"\"{AQL_SOURCE['source']}\".", "judge_inspection", shown(lot, settings), ok=False)
+        return answer_judgement(question)
     if calculators_allowed and has_lot and settings and asks_for_plan(question, settings.rest):
         return answer_sample_plan(question)
     if not is_answerable(retrieve(question, top_k=1, source=source), MIN_SCORE, question):

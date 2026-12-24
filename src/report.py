@@ -23,7 +23,7 @@ from pathlib import Path
 from fontTools.ttLib import TTCollection, TTFont
 from fpdf import FPDF
 
-from tools import AQL_SOURCE, aql_sample_plan, judge_inspection
+from tools import AQL_SOURCE, DEFAULT_LEVEL, aql_sample_plan, aql_text, judge_inspection
 
 logging.getLogger("fontTools.subset").setLevel(logging.ERROR)     # harmless notes about font details
 
@@ -33,21 +33,31 @@ LEVELS = ("critical", "major", "minor")
 # ---------- the inspection ----------
 
 def make_report(reference: str, inspector: str, day: date, lot_size: int,
-                critical: int, major: int, minor: int, notes: str) -> dict:
+                critical: int, major: int, minor: int, notes: str,
+                level: str = DEFAULT_LEVEL, major_aql: float = 2.5, minor_aql: float = 4.0) -> dict:
     """Everything the PDF shows. Raises ToolError when the calculator refuses, so there is no report then."""
-    verdict = judge_inspection(lot_size, critical, major, minor)
-    plan = aql_sample_plan(lot_size)
+    aqls = {"major": major_aql, "minor": minor_aql}
+    verdict = judge_inspection(lot_size, critical, major, minor, level, aqls)
+    plan = aql_sample_plan(lot_size, level, aqls)
+    kind = "Special" if level.startswith("S") else "General"
+    table = (f"{AQL_SOURCE['source']}, page {AQL_SOURCE['page']}" if plan["from_guide"] else
+             "the general ISO 2859-1 / ANSI Z1.4 table (single sampling, normal inspection), not the company's guide")
     found = {"critical": critical, "major": major, "minor": minor}
     return {
         "reference": reference, "inspector": inspector, "date": day, "notes": notes,
         "lot_size": lot_size, "sample_size": verdict["sample_size"], "result": verdict["result"],
         "failed_levels": verdict["failed_levels"],
-        "levels": [{"level": level, "aql": plan[level].get("aql", "-"), "found": found[level],
-                    "accept": plan[level]["accept"], "reject": plan[level]["reject"],
-                    "ok": level not in verdict["failed_levels"]} for level in LEVELS],
-        "source": f"{AQL_SOURCE['source']}, page {AQL_SOURCE['page']} (General Inspection Level II"
-                  + (f", lots of {plan['lot_range']})" if "lot_range" in plan else ")"),
+        "levels": [{"level": name, "aql": aql_text(plan[name]["aql"]), "found": found[name],
+                    "sample": plan[name]["sample_size"], "accept": plan[name]["accept"], "reject": plan[name]["reject"],
+                    "ok": name not in verdict["failed_levels"]} for name in LEVELS],
+        "source": f"{table} ({kind} Inspection Level {level}, lots of {plan['lot_range']})",
     }
+
+
+def sample_text(report: dict) -> str:
+    """"125 units", or one size for each defect level when the table gives different ones."""
+    sizes = {r["level"]: f"{r['sample']:,} units" for r in report["levels"]}
+    return sizes["major"] if len(set(sizes.values())) == 1 else ", ".join(f"{name} {size}" for name, size in sizes.items())
 
 
 def reason(report: dict) -> str:
@@ -204,7 +214,7 @@ def inspection_pdf(report: dict) -> tuple[bytes, list[str]]:
                ("Inspector", report["inspector"]),
                ("Date", f"{day.day} {day:%B %Y}"),
                ("Lot size", f"{report['lot_size']:,} units"),
-               ("Sample size", f"{report['sample_size']:,} units")]
+               ("Sample size", sample_text(report))]
     for label, value in details:
         if value.strip():
             pdf.set_font(pdf.main, "B", 10.5)
@@ -228,8 +238,8 @@ def inspection_pdf(report: dict) -> tuple[bytes, list[str]]:
     pdf.heading("About this result")
     pdf.write_text(f"Source of the limits: {report['source']}.", size=9.5, height=5)
     pdf.write_text("This result was calculated by code from the AQL table, not by an AI model. The inspector should "
-                   f"check the numbers and the result. It is only valid if {report['sample_size']:,} units were "
-                   "inspected.", size=9.5, height=5)
+                   f"check the numbers and the result. It is only valid for this inspected sample: "
+                   f"{sample_text(report)}.", size=9.5, height=5)
     if pdf.missing:
         pdf.write_text("Some characters could not be shown in this PDF. They are written as codes, like "
                        f"[U+{ord(pdf.missing[0]):04X}].", size=9.5, bold=True, height=5)
