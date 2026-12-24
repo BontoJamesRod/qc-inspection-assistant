@@ -2,7 +2,7 @@
 
 An AI assistant that answers quality-inspection questions from company documents, with page-level sources. It runs fully locally: no API key, and documents never leave the computer.
 
-![A lot fails: a table shows each defect count against its limit. Below it, a rule quoted from the checklist](docs/screenshot.jpg)
+![An inspection: defects are logged with their rule and counted, and the result beside them shows each level against its limit](docs/screenshot.jpg)
 
 ## The problem
 
@@ -18,7 +18,7 @@ This assistant lets someone ask a question in their own words and get a short an
 Phase A: prepare the library (src/ingest.py, run once)
   PDFs -> load pages -> split into chunks -> embed (384 numbers each) -> ChromaDB
 
-Phase B: answer a question (src/app.py)
+Phase B: answer a question (src/server.py)
   question -> embed -> find the 4 closest chunks -> score check -> LLM answer -> cited answer
 ```
 
@@ -31,13 +31,15 @@ Phase B: answer a question (src/app.py)
 | 5. Retrieve | `src/retrieve.py` | Finds the top-k chunks for a question; refuses early if the best match is too weak |
 | 6. Generate | `src/generate.py` | Prompts the local LLM to answer only from the retrieved chunks, cite them, and refuse otherwise |
 | 7. Sources | `src/sources.py` | Lists the sources and checks every citation the model wrote |
-| 8. Interface | `src/app.py`, `src/view.py` | Streamlit pages for questions, reports and documents, and how a result looks (see below) |
+| 8. Interface | `web/`, `src/server.py` | The pages, in plain HTML, CSS and JavaScript, and the small server behind them (see below) |
 | 9. Evaluation | `eval/run_eval.py` | Grades the system on a fixed question set and compares settings |
 | 10. Agent | `src/agent.py`, `src/read_numbers.py`, `src/aql_settings.py`, `src/aql_table.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
 | 11. Your documents | `src/library.py`, `src/ocr.py` | Checks, saves and indexes PDFs added in the app, and reads scanned pages |
 | 12. Follow-ups | `src/followup.py` | Turns "What about 2,000?" into a complete question (see below) |
 | 13. Whole rule | `src/rules.py` | Quotes the exact rule when an answer leaves part of it out (see below) |
 | 14. Report | `src/report.py` | Makes an inspection report as a PDF, and saves the chat as a file |
+| 15. Inspections | `src/inspections.py` | Saves inspections and logged defects in a small database file (SQLite), and calculates their result |
+| 16. Page view | `src/page_view.py` | Draws the real page of a document and finds where a rule stands on it |
 
 ## Calculator tools: code decides, not the model
 
@@ -96,7 +98,7 @@ The miss: "And for heavier ones?" after a drop test question lost the drop test.
 
 ## When an answer skips the exception
 
-Asked "Is a seam considered broken if it is shorter than 1 cm?", the model says no and stops, although the same rule calls it a minor defect in hidden areas. Two prompts that told it to read further made its other answers worse (22 of 24 correct fell to 17 and 20), so code does it: `src/rules.py` finds the numbered rule the question is about and shows its exact text under the answer when the answer skips one of its levels or limits.
+Asked "Is a seam considered broken if it is shorter than 1 cm?", the model says no and stops, although the same rule calls it a minor defect in hidden areas. Two prompts that told it to read further made its other answers worse (22 of 24 correct fell to 17 and 20), so code does it: `src/rules.py` finds the numbered rule the question is about, and notices when the answer skips one of its levels or limits. The page always shows the closest rule above the AI's explanation; the table below was measured on rules quoted because something was skipped.
 
 | 28 held-back questions ([`eval/hard_questions.csv`](eval/hard_questions.csv), 3 runs) | Before | After |
 |---|---|---|
@@ -107,20 +109,28 @@ Asked "Is a seam considered broken if it is shorter than 1 cm?", the model says 
 
 The model itself is not better: it still called a missing manual a major defect in every run, above a quoted rule that says minor. The quote also appears under some answers that were already right.
 
-## How a result looks
+## The app
 
-An inspector may be standing, in a hurry, or reading in a second language, so a result starts with one word: PASS, FAIL or NOT FINAL. Under it, a table puts each count next to its limit, and a small go/no-go gauge shows how close it was. The document and page come last.
+The first interface was a chat page made with Streamlit. An inspector's work isn't a chat, so the app is now built around an inspection.
 
-- **Green and red only mean pass and fail.** Each also has a word and its own shape, for people who can't tell the colours apart. Buttons and tabs are blue.
-- **The rule comes before the AI's explanation**, with a note to follow the rule if they differ.
-- **No developer settings on the page.** An earlier switch let the model judge a lot by itself. It's gone.
-- **On a phone** each defect level gets its own block, so the result is never off the screen.
+- **Inspections.** Enter the order and lot size, and the app says how many units to check. Log each defect by picking the rule it breaks, then count with + and −. The result beside it updates every time: Not final, Pass or Fail.
+- **Ask.** The answer is on the left. On the right is the real page of the document, with the rule marked on it.
+- **Documents.** Add, open and remove PDFs.
 
-## Inspection report
+How it behaves:
 
-![The report page says how many units to check before any defects are entered](docs/screenshot_report.jpg)
+- **The result is never saved, only the counts.** It is calculated again each time, so an old PASS can't stay next to new numbers.
+- **Not final until the whole sample is checked.** Only a failure can be final earlier, because checking more units can't undo it.
+- **The app doesn't choose between levels.** If a rule says both major and minor, the inspector has to pick one.
+- **Quick taps are all counted.** Each + is sent as "one more", not as a new total. A test sends 40 at the same time.
+- **Green and red only mean pass and fail**, and the word is always there too.
+- **The report** is a PDF with the result, the limits, each defect with its rule, and the notes.
 
-The "Inspection report" page takes a lot size, the defect counts and, if needed, another inspection level or AQL. The same calculator decides PASS or FAIL, and the result can be downloaded as a PDF with the limits, the source and space for notes. The app doesn't store what is typed there. "Save chat" on the Ask page downloads the conversation.
+![An answer: the rule is quoted on the left and marked on the document page on the right](docs/screenshot_ask.jpg)
+
+This picture shows why the rule comes first. The AI's explanation is wrong here: it says that a seam under 1 cm is no defect, while the rule above it says minor.
+
+**Private by design.** Everything runs on this computer, and the pages load nothing from the internet. The server only accepts connections from the same computer, and refuses changes that come from another website. There is no login, so it shouldn't be opened to a network. This also means that the phone layout can't be used from a real phone yet.
 
 ## Your own documents
 
@@ -173,7 +183,7 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **Numbered citations.** Asked to write `[file.pdf, p.2]` itself, the 3B model often invented page numbers, for example citing page 3 because a section heading said "3.". Now the model only writes `[1]` or `[2]`, and code fills in the real file and page from the retrieved data. Citations with every page correct went from 32–41% to 91–96%.
 - **Two-layer refusal.** A similarity threshold (0.30) blocks clearly off-topic questions without calling the LLM. Some questions look related but aren't covered (for example "What is the inspection fee for a factory audit?"), and the prompt rule catches those. Just below it (0.20 to 0.30), a question still counts if the best passage has all its key words, which lets "What should a rating label show?" (0.284) through but not "How long does a lab test take?" (0.292). The threshold was first set at 0.35 from 10 questions. The larger evaluation found a real question scoring 0.32, so it was lowered, and off-topic questions were still all refused.
 - **Citation checker.** Every inline citation is checked: was that page actually retrieved, and do the numbers in the sentence appear on it? Wrong citations are shown to the user as warnings that point to the right page, instead of being hidden. 14 offline tests.
-- **Feedback loop.** Thumbs up/down in the app are saved with the question, answer and sources (`feedback/feedback.jsonl`). Thumbs-down answers are candidates for new evaluation questions.
+- **Feedback loop.** "Report a wrong answer" saves the question, answer and sources (`feedback/feedback.jsonl`). Reported answers are candidates for new evaluation questions.
 
 ## Limitations and next steps
 
@@ -181,9 +191,10 @@ Ranges come from running the evaluation more than once: the model's answers vary
 - **The AQL table isn't checked against the official standard.** Double sampling and tightened or reduced inspection aren't covered: the app says so and gives no verdict.
 - **Grading checks that the key fact is present.** It does not catch an extra wrong claim inside an otherwise correct answer. An LLM-as-judge or human review would cover that.
 - **Small, clean documents.** The four sample PDFs are fictional and well structured. Tables on scanned or rotated pages, check boxes that are drawn, and tables with almost no space between columns can still lose their headers.
-- **The small model can miss an exception or get a level wrong.** The quoted rule under the answer is the part to trust. It needs numbered rules ("3.1 ..."), so documents without them get no quote.
+- **The small model can miss an exception or get a level wrong.** The quoted rule above the answer is the part to trust. It needs numbered rules ("3.1 ..."), so documents without them get no quote.
 - **Unusual wording can still be refused.** The key word check fixed the one known case, but changed nothing in the held-back questions.
 - **Scans were only tested with simulated pages.** Handwriting isn't supported, and a rebuild with `ingest.py` reads every scan again.
+- **One computer, no accounts.** Inspections are in `data/inspections.db` on one computer, without a backup or a list of who changed what. Use from a phone or by a team needs a login first.
 - **English wording only for counts.** The number rules know "critical", "major" and "minor". Other wording gets a question back, not a guess.
 
 ## Run it
@@ -198,7 +209,7 @@ ollama pull llama3.2:3b
 copy .env.example .env
 
 python src/ingest.py          # build the library
-streamlit run src/app.py      # open the chat in the browser
+python src/server.py          # open the app in the browser
 ```
 
 Other tools:
@@ -207,7 +218,7 @@ Other tools:
 python src/retrieve.py "What counts as a broken seam?"   # see which chunks are found
 python src/sources.py "How should zippers be tested?"    # answer + sources + citation check
 python src/agent.py "For a lot of 600 units how many do I sample?"  # agent + tool trace
-python tests/run_all.py                                  # all 595 tests, no Ollama needed
+python tests/run_all.py                                  # all 641 tests, no Ollama needed
 python eval/run_followups.py test                        # follow-up accuracy (needs Ollama)
 python eval/run_hard_questions.py test                   # exceptions and refusals (needs Ollama)
 python eval/run_layouts.py dev                           # tables and columns (needs Ollama)
@@ -225,6 +236,7 @@ data/source_text/       editable text of the sample documents
 data/sample_docs/       the PDFs the assistant reads
 data/make_sample_pdfs.py
 src/                    the pipeline, one file per step
+web/                    the pages of the app
 eval/                   evaluation set, runner, experiments, results
 tests/                  tests that need no language model; GitHub runs them on every push to main
 docs/                   screenshots
@@ -236,4 +248,4 @@ docs/                   screenshots
 
 ## Tech stack
 
-Python · pypdf · LangChain text splitters · sentence-transformers · ChromaDB · Ollama (llama3.2:3b) · Streamlit
+Python · pypdf · LangChain text splitters · sentence-transformers · ChromaDB · Ollama (llama3.2:3b) · Starlette · SQLite · plain HTML, CSS and JavaScript

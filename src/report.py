@@ -71,6 +71,25 @@ def file_name(report: dict) -> str:
     return "_".join(filter(None, ["inspection", safe, report["date"].isoformat()])) + ".pdf"
 
 
+# ---------- a result on the page ----------
+
+def sentence(record: dict) -> tuple[str, str]:
+    """(the big word, the reason next to it)"""
+    if record["result"] is None:
+        sizes = {row["sample"] for row in record["levels"]}
+        if len(sizes) > 1:
+            return " / ".join(f"{n:,}" for n in sorted(sizes, reverse=True)), "units to check, different for each defect level"
+        size = sizes.pop()
+        return f"{size:,}", "Check every unit" if size >= record["lot_size"] else "units to check"
+    bad = [row["level"] for row in record["levels"] if not row["ok"]]
+    assumed = [row["level"] for row in record["levels"] if not row.get("given", True)]
+    if not bad and assumed:
+        return "NOT FINAL", f"It passes only if you found no {' and no '.join(assumed)} defects"      # a hurried reader sees one word
+    if not bad:
+        return "PASS", "All defect counts are within the limits"
+    return "FAIL", f"Too many {' and '.join(bad) if len(bad) < 3 else 'critical, major and minor'} defects"
+
+
 # ---------- fonts ----------
 
 FONT_FOLDERS = [Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts",
@@ -190,7 +209,9 @@ class ReportPDF(FPDF):
 
 def inspection_pdf(report: dict) -> tuple[bytes, list[str]]:
     """The PDF, and the characters that had to be written as a code."""
-    pdf = ReportPDF(report["reference"] + report["inspector"] + report["notes"])
+    defects = [d for d in report.get("defects", []) if d["count"]]
+    pdf = ReportPDF(report["reference"] + report["inspector"] + report["notes"]
+                    + "".join(d["name"] + d["rule_source"] + d["rule_number"] for d in defects))
     pdf.set_title("Inspection report")
     pdf.add_page()
     pdf.write_text("Inspection report", size=20, bold=True, height=10)
@@ -213,6 +234,8 @@ def inspection_pdf(report: dict) -> tuple[bytes, list[str]]:
                ("Date", f"{day.day} {day:%B %Y}"),
                ("Lot size", f"{report['lot_size']:,} units"),
                ("Sample size", sample_text(report))]
+    if "units_checked" in report:                 # a lot can fail before the whole sample is checked
+        details.append(("Units checked", f"{report['units_checked']:,} of {report['sample_size']:,}"))
     for label, value in details:
         if value.strip():
             pdf.set_font(pdf.main, "B", 10.5)
@@ -233,15 +256,28 @@ def inspection_pdf(report: dict) -> tuple[bytes, list[str]]:
         pdf.ln(3)
         pdf.write_text(f"Note: {warning}", bold=True)
 
+    if defects:
+        pdf.heading("Defects by type")
+        pdf.set_font(pdf.main, "", 10.5)
+        with pdf.table(col_widths=(56, 76, 18, 16), line_height=6, borders_layout="HORIZONTAL_LINES", padding=1,
+                       text_align=("LEFT", "LEFT", "LEFT", "RIGHT")) as table:
+            table.row(["Defect", "Rule", "Level", "Count"])
+            for d in defects:
+                page = f"page {d['rule_page']}" if d["rule_page"] else ""
+                rule = ", ".join(filter(None, (d["rule_number"], d["rule_source"], page)))
+                table.row([pdf.showable(" ".join(d["name"].split())), pdf.showable(rule), d["level"].capitalize(), f"{d['count']:,}"])
+
     if report["notes"].strip():
-        pdf.heading("Defects and notes")
+        pdf.heading("Notes" if "defects" in report else "Defects and notes")
         pdf.write_text(report["notes"].strip())
 
     pdf.heading("About this result")
     pdf.write_text(f"Source of the limits: {report['source']}.", size=9.5, height=5)
+    part = report.get("units_checked", report["sample_size"]) < report["sample_size"]
+    checked = f"{report['units_checked']:,} of {report['sample_size']:,} units, because the lot had already failed" if part else sample_text(report)
     pdf.write_text("This result was calculated by code from the AQL table, not by an AI model. The inspector should "
                    f"check the numbers and the result. It is only valid for this inspected sample: "
-                   f"{sample_text(report)}.", size=9.5, height=5)
+                   f"{checked}.", size=9.5, height=5)
     if pdf.missing:
         pdf.write_text("Some characters could not be shown in this PDF. They are written as codes, like "
                        f"[U+{ord(pdf.missing[0]):04X}].", size=9.5, bold=True, height=5)

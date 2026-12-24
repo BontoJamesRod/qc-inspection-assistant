@@ -23,3 +23,6 @@ Thumbs.db
 
 # Claude Code local config
 .claude/
+
+# Your inspections, saved by the app
+data/inspections.db*

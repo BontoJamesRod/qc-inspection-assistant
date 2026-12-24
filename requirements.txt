@@ -8,8 +8,9 @@ sentence-transformers==6.3.0
 chromadb==1.5.9
 # Piece 6: talking to the local LLM
 ollama==0.6.5
-# Piece 8: web interface
-streamlit==1.68.0
+# Piece 8: web interface (a small server; the pages in web/ need nothing installed)
+starlette==1.10.0
+uvicorn==0.56.0
 # Settings from .env file
 python-dotenv==1.2.4
 # Making sample PDFs
