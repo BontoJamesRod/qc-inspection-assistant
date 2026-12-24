@@ -18,7 +18,7 @@ import sys
 from dotenv import load_dotenv
 
 from retrieve import MIN_SCORE, is_answerable, retrieve
-from rules import full_rule
+from rules import closest_rule, left_out
 
 load_dotenv()
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "ollama")
@@ -103,7 +103,8 @@ def answer(question: str, style: str = CITATION_STYLE, top_k: int | None = None,
     """The full question-answering pipeline (Phase B).
 
     Returns {"answer": str, "chunks": list, "answered": bool, "rule": dict or None}
-    rule is the exact text of the rule, when the answer left part of it out (rules.py)
+    closest is the exact text of the rule the question is about (rules.py), or None
+    rule is the same rule, but only when the answer left part of it out
     """
     chunks = retrieve(question, source=source) if top_k is None else \
         retrieve(question, top_k=top_k, source=source)
@@ -115,8 +116,9 @@ def answer(question: str, style: str = CITATION_STYLE, top_k: int | None = None,
     if style == "numbered":
         text = expand_citations(text, chunks)
     answered = NOT_FOUND not in text
-    return {"answer": text, "chunks": chunks, "answered": answered,
-            "rule": full_rule(question, text, chunks) if answered else None}
+    closest = closest_rule(question, chunks) if answered else None
+    return {"answer": text, "chunks": chunks, "answered": answered, "closest": closest,
+            "rule": closest if closest and left_out(closest["text"], text) else None}
 
 
 def show(question: str) -> None:

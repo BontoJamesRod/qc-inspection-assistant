@@ -79,6 +79,16 @@ def added(question: str) -> dict[str, int]:
     return {} if unclear else counts
 
 
+# "How many units at level III?", but not "does it still pass if I sample at level III?"
+ONLY_THE_SAMPLE = re.compile(r"^(?!.*\b(?:pass|passes|fail|fails|ok|okay|ship)\b).*\b(?:sample size|how many\b(?!.*\b(?:defects?|critical|major|minor)\b))", re.I | re.S)
+
+
+def counts_before(previous: dict, lot: int | None) -> dict[str, int]:
+    """The counts of the last verdict, if it was about the same lot."""
+    earlier = read_settings(previous.get("last_verdict") or "").rest
+    return find_counts(earlier)[0] if lot and find_lot_size(earlier)[0] == lot else {}
+
+
 def combine_numbers(question: str, previous: dict) -> str | None:
     """The complete calculation, or None when this isn't about the previous numbers."""
     from agent import asks_for_verdict
@@ -94,8 +104,11 @@ def combine_numbers(question: str, previous: dict) -> str | None:
         return None                       # unclear, or nothing to build on
     settings = old.updated(new)
     extra = settings.text()
-    if old_lot and old_counts and lot is None and (more := added(new.rest)):
-        return verdict_question(old_lot, {**old_counts, **{k: old_counts.get(k, 0) + n for k, n in more.items()}}, extra)
+    judge_again = old_counts and not ONLY_THE_SAMPLE.search(question)
+    # A sample size question in between ("how many units at level III?") must not make the app forget "2 critical".
+    known = {**counts_before(previous, old_lot), **old_counts}
+    if old_lot and known and lot is None and (more := added(new.rest)):
+        return verdict_question(old_lot, {**known, **{k: known.get(k, 0) + n for k, n in more.items()}}, extra)
     if counts_unclear:                    # with the lot, the calculator asks for the counts. The model stays out of it.
         about_numbers = OPENER.search(question.strip()) or re.search(r"\d", question)
         return f"{question.strip().rstrip('?.! ')} (lot of {old_lot:,}){extra}?" if old_lot and lot is None and about_numbers else None
@@ -106,7 +119,7 @@ def combine_numbers(question: str, previous: dict) -> str | None:
     if only and not counts and not new and (new_lot := to_int(only.group(1))) is not None:
         return verdict_question(new_lot, old_counts, extra) if old_counts else sample_question(new_lot, extra)
     if lot is not None and new and changes_settings(question):          # "and 900 units at level III?"
-        return verdict_question(lot, old_counts, extra) if old_counts else sample_question(lot, extra)
+        return verdict_question(lot, old_counts, extra) if judge_again else sample_question(lot, extra)
     if lot is not None:                   # names its own lot, so only the level and AQLs can be missing
         return question if new or not is_followup(question) else with_settings(question, old)
     if old_lot is None:
@@ -114,9 +127,9 @@ def combine_numbers(question: str, previous: dict) -> str | None:
     # "and with 11 minor?" changes one count, the rest stay. A level that isn't repeated stays too:
     # dropping "2 critical" could turn FAIL into PASS. The page shows how the question was understood.
     if counts and (OPENER.search(question.strip()) or asks_for_verdict(question)):
-        return verdict_question(old_lot, {**old_counts, **counts}, extra)
+        return verdict_question(old_lot, {**known, **counts}, extra)
     if new and changes_settings(question):
-        return verdict_question(old_lot, old_counts, extra) if old_counts else sample_question(old_lot, extra)
+        return verdict_question(old_lot, old_counts, extra) if judge_again else sample_question(old_lot, extra)
     if old_counts and re.match(r"(?:ok(?:ay)?|and|but|so)?[\s,]*why\b", question, re.I):
         return previous["question"]       # the verdict lists its reasons
     return None

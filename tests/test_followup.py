@@ -66,6 +66,21 @@ check("a question with its own lot is left alone", complete("And how many do I s
       "And how many do I sample for a lot of 900?")
 check("level III is passed on", complete("What about level III?", SAMPLE),
       "How many units do I sample for a lot of 600 units at inspection level III?")
+for q in ["Sample size for a lot of 600 at level III?", "How many do I sample for a lot of 600 at level III?"]:
+    check(f"a sample size after a verdict is not a new verdict: {q}",
+          "sample 125 units" in agent_answer(complete(q, VERDICT))["answer"], True)
+BAD = {"question": "A lot of 2,000 units had 2 critical, 6 major, 11 minor defects. Does it pass?", "answer": "**FAIL.**"}
+for q in ["Would it still pass if sampled at level III?", "Does it pass if I sample at level I?", "And with sampling level III does it fail?",
+          "What about level III with the same sample?", "How many defects are allowed at level III?"]:
+    check(f"still a verdict with every count: {q}", "2 critical, 6 major, 11 minor" in complete(q, BAD), True)
+plan = complete("And how many units at level III?", BAD)
+check("only the sample size", plan, "How many units do I sample for a lot of 2,000 units at inspection level III?")
+after_plan = {"question": plan, "answer": "...", "last_verdict": BAD["question"]}
+for q, want in [("And with 3 minor?", "2 critical, 6 major, 3 minor"), ("and 3 more major", "2 critical, 9 major, 11 minor")]:
+    check(f"a sample size in between doesn't lose the critical defects: {q}", complete(q, after_plan),
+          f"A lot of 2,000 units had {want} defects at inspection level III. Does it pass?")
+check("counts of another lot are not used", complete("And with 3 minor?", {**after_plan, "question": "Sample size for a lot of 900?"}),
+      "A lot of 900 units had 3 minor defects. Does it pass?")
 check("level III is calculated", "sample 125 units" in answer_sample_plan(complete("What about level III?", SAMPLE))["answer"], True)
 
 # The level and the AQLs stay until the user changes them
@@ -99,7 +114,7 @@ for q, previous, want in [
 for q in ["And with 4 major?", "what about 2,000?", "And for a lot of 900?"]:
     check(f"an unclear AQL stays unclear: {q}", agent_answer(complete(q, UNCLEAR))["answer"].startswith(followup.ASK_AQL_TYPE), True)
 check("4 major at AQL 1.5 fails", agent_answer(complete("And with 4 major?", STRICT))["answer"].startswith("**FAIL.**"), True)
-check("6 major at level III passes", agent_answer(complete("and 6 major at level III?", NORMAL))["answer"].startswith("**PASS.**"), True)
+check("6 major at level III passes", agent_answer(complete("and 6 major at level III?", NORMAL))["answer"].startswith("**Not final.** It passes only"), True)
 check("a question about a level is not a calculation", complete("What is level III?", SAMPLE), "What is level III?")
 model_says = "How many units do I sample for a lot of 600 units if it is urgent?"
 check("the model can't drop the level", complete("And if it is urgent?", LEVEL3),

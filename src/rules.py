@@ -11,6 +11,7 @@ import re
 
 from embedder import cosine_similarity, embed_texts
 from store import get_collection
+from tools import AQL_SOURCE
 
 MIN_MATCH = 0.40          # below this the rule is about something else
 MAX_LENGTH = 700          # longer than this is a table or running text, not one rule
@@ -55,12 +56,44 @@ def left_out(rule: str, answer: str) -> bool:
     return len(wanted) > 1 and not wanted <= in_answer
 
 
-def full_rule(question: str, answer: str, chunks: list[dict]) -> dict | None:
-    """The rule the question is about, if the answer left part of it out: {"text", "source", "page"}."""
+def closest_rule(question: str, chunks: list[dict]) -> dict | None:
+    """The rule the question is about: {"text", "source", "page"}, or None when no rule is close enough."""
     pages = list(dict.fromkeys((c["source"], c["page"]) for c in chunks))
     rules = [{"text": r, "source": s, "page": p} for s, p in pages for r in split_rules(page_text(s, p))]
     if not rules:
         return None
     asked, *vectors = embed_texts([question] + [r["text"] for r in rules])
     score, best = max(((cosine_similarity(asked, v), i) for i, v in enumerate(vectors)))
-    return rules[best] if score >= MIN_MATCH and left_out(rules[best]["text"], answer) else None
+    return rules[best] if score >= MIN_MATCH else None
+
+
+def full_rule(question: str, answer: str, chunks: list[dict]) -> dict | None:
+    """The closest rule, if the answer left part of it out."""
+    rule = closest_rule(question, chunks)
+    return rule if rule and left_out(rule["text"], answer) else None
+
+
+def rule_parts(text: str) -> tuple[str, str]:
+    """"3.1 Open seams: Any open seam..." -> ("3.1", "Open seams"). A rule without a name gives its first words."""
+    number, rest = text.split(" ", 1)
+    if capitals := re.match(r"[A-Z][A-Z0-9 ,&()/-]*(?= [A-Z][a-z]| [A-Z]?[a-z]|$)", rest):
+        if len(capitals.group()) > 3:
+            return number.rstrip("."), capitals.group().strip().capitalize()
+    name, colon, _ = rest.partition(":")
+    if colon and len(name) <= 60:
+        return number.rstrip("."), name
+    return number.rstrip("."), " ".join(rest.split()[:7]).rstrip(".,;")
+
+
+def every_rule() -> list[dict]:
+    """All rules that name a defect level, for the list an inspector picks a defect from. The AQL guide is
+    left out: it is about limits, not about defects."""
+    metadatas = get_collection().get(include=["metadatas"])["metadatas"]
+    found = []
+    for source, page in sorted({(m["source"], m["page"]) for m in metadatas if m["source"] != AQL_SOURCE["source"]}):
+        for rule in split_rules(page_text(source, page)):
+            levels = [name for name in ("critical", "major", "minor") if name in facts(rule)]
+            if levels:
+                number, name = rule_parts(rule)
+                found.append({"number": number, "name": name, "text": rule, "source": source, "page": page, "levels": levels})
+    return found
