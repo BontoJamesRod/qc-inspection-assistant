@@ -92,8 +92,8 @@ def limits_source(plan: dict) -> str:
     """Where the limits of a plan come from, for the page and the report."""
     kind = "Special" if plan["level"].startswith("S") else "General"
     table = (f"{AQL_SOURCE['source']}, page {AQL_SOURCE['page']}" if plan["from_guide"] else
-             "the general ISO 2859-1 / ANSI Z1.4 table (single sampling, normal inspection), not the company's guide")
-    return f"{table} ({kind} Inspection Level {plan['level']}, lots of {plan['lot_range']})"
+             "the general ISO 2859-1 / ANSI Z1.4 table (single sampling, normal inspection)")
+    return f"{table}, {kind} Inspection Level {plan['level']}, lots of {plan['lot_range']}"
 
 
 def limits_note(from_guide: bool) -> list[str]:

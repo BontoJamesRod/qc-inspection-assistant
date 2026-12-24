@@ -25,7 +25,7 @@ from retrieve import TOP_K
 from sources import check_citations, source_list
 from store import get_collection
 from tools import ToolError, aql_sample_plan, aql_text, level_rows, limits_note, limits_source
-from view import CSS, record_html, rule_html, sources_html
+from view import CSS, files_html, record_html, rule_html, sources_html
 
 FEEDBACK_FILE = Path(__file__).resolve().parent.parent / "feedback" / "feedback.jsonl"
 
@@ -49,10 +49,10 @@ def document_names() -> list[str]:
 
 def previous_turn() -> dict | None:
     """The last question that got a reply, as it was understood, for follow-ups like "And for 2,000?"."""
-    for m in reversed(st.session_state.messages):
-        if m["role"] == "assistant" and m["mode"] != "error":
-            return {"question": m["understood"], "answer": m["content"]}
-    return None
+    replies = [m for m in st.session_state.messages if m["role"] == "assistant" and m["mode"] != "error"]
+    verdicts = [m["understood"] for m in replies if (m.get("record") or {}).get("result")]
+    return {"question": replies[-1]["understood"], "answer": replies[-1]["content"],
+            "last_verdict": verdicts[-1] if verdicts else None} if replies else None
 
 
 def ask(question: str, source: str | None) -> dict:
@@ -108,6 +108,7 @@ def submit_question(example: str = "") -> None:
     question = example or (st.session_state.question_box or "").strip()
     if question:
         st.session_state.pending = question
+        st.session_state.pending_in = st.session_state.search_in      # the choice may change while it waits
         st.session_state.messages.append({"role": "user", "content": question})
 
 
@@ -144,6 +145,7 @@ def show_answer(message: dict, index: int) -> None:
     else:
         if rule := message["rule"]:
             st.html(rule_html(rule))
+            st.caption("Explanation written by AI. If it is different from the rule, follow the rule.")
         if message["content"].strip() == NOT_FOUND:
             st.markdown("Not found in your documents. Try other words, or check that the right document has been added.")
         else:
@@ -155,7 +157,7 @@ def show_answer(message: dict, index: int) -> None:
         if message["sources"]:
             pages = list(dict.fromkeys(f"{s['source']} p.{s['page']}" for s in message["sources"]))
             more = f" and {len(pages) - 1} more" if len(pages) > 1 else ""
-            with st.expander(f"Sources: {pages[0]}{more}"):
+            with st.expander(f"Sources: {plain(pages[0])}{more}"):
                 st.html(sources_html(message["sources"]))
     if message["mode"] != "error":
         with st.container(horizontal=True, vertical_alignment="center", gap="small"):
@@ -307,8 +309,7 @@ def documents_page(names: list[str]) -> None:
     if samples:
         st.header("Sample documents")
         st.markdown("Fictional examples that come with the app.")
-        for name in samples:
-            st.markdown(plain(name))
+        st.html(files_html(samples))
 
 
 # ---------- questions ----------
@@ -329,7 +330,7 @@ def ask_page(names: list[str]) -> None:
     if st.session_state.search_in not in options:              # that document was removed
         st.session_state.search_in = ALL_DOCUMENTS
     with st.container(horizontal=True, vertical_alignment="bottom", key="tools"):
-        st.selectbox("Search in", options, key="search_in")
+        st.selectbox("Search in", options, key="search_in", width=280)
         if st.session_state.messages:
             # "ignore" = the page doesn't restart, so an answer being written isn't disturbed
             st.download_button("Save chat", chat_markdown(st.session_state.messages, date.today()),
@@ -355,7 +356,8 @@ def ask_page(names: list[str]) -> None:
 def answer_pending() -> None:
     """The question stays pending until its answer is saved. If a click restarts the page halfway,
     the answer is simply made again instead of getting lost."""
-    question, searched = st.session_state.pending, st.session_state.search_in
+    question = st.session_state.pending
+    searched = st.session_state.get("pending_in", st.session_state.search_in)
     with st.chat_message("assistant"), st.spinner("Finding the answer"):
         try:
             result = ask(question, None if searched == ALL_DOCUMENTS else searched)

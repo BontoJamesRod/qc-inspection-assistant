@@ -70,6 +70,8 @@ COUNTS = [   # question, expected counts (ASK = must be unclear)
     ("Lot of 600, 6 shirts have major defects. Pass?", ASK),
 ]
 LOTS = [
+    ("And for a lot of 900 sampled at level I, does it pass?", 900), ("A lot of 900 units inspected, 3 major", 900),
+    ("In the lot 80 were checked, 3 major", None),
     ("The lot had 6 major defects", None), ("The 600 unit lot had 6 majors", 600), ("The lot has 600 units", 600),
     ("Lot of 600 with 6 major", 600), ("lot size: 2,000", 2000), ("a 2k lot", 2000), ("An order of 1.2k units", 1200),
     ("80 units from a lot of 600", 600), ("Lot of 600, 80 units checked, 6 major", 600),

@@ -38,7 +38,7 @@ def one_line(text: str) -> str:
 # ---------- the result ----------
 
 text = one_line(pages("PO-1042 Shirts", "Ana Peña", 2000, 0, 6, 11, "2 x broken seam")[0][0])
-check("FAIL, with the level that failed", "FAIL" in text and "PASS" not in text and "Too many defects: minor." in text)
+check("FAIL, with the level that failed", "FAIL" in text and "PASS" not in text and "Too many minor defects." in text)
 check("the details are there", all(t in text for t in ("PO-1042 Shirts", "Ana Peña", "24 December 2026", "2,000 units",
                                                        "125 units", "2 x broken seam")))
 check("found, accept and reject per level", "Major 2.5 6 7 8 Within limit" in text and "Minor 4.0 11 10 11 Over limit" in text)
@@ -58,7 +58,7 @@ r = make_report("x", "", DAY, 200_000, 0, 21, 22, "")
 text = one_line(PdfReader(io.BytesIO(inspection_pdf(r)[0])).pages[0].extract_text())
 check("a very large lot: every level has its own sample size", "critical 500 units, major 500 units, minor 315 units" in text
       and r["failed_levels"] == ["minor"])
-check("the general table is not called the company's guide", "ISO 2859-1" in text and "not the company's guide" in text
+check("the general table is not called the company's guide", "ISO 2859-1" in text and "not from your company's guide" in text
       and "aql_sampling_guide" not in text)
 r = make_report("x", "", DAY, 2000, 0, 6, 0, "", "III", 1.5, 4.0)
 check("another level and AQL", (r["levels"][1]["aql"], r["sample_size"], r["result"]) == ("1.5", 200, "PASS")

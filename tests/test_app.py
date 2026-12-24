@@ -167,7 +167,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     app.number_input(key="form_lot").set_value(2000).run()
     check("the report page says how many to check before the counts", "125" in record(app) and "Found" not in record(app))
     app.radio[0].set_value("Documents").run()
-    check("the documents page lists the files", any("sampling" in m.value for m in app.markdown))
+    check("the documents page lists the files", any("<li>aql_sampling_guide.pdf</li>" in h for h in pages_html(app)))
     app.radio[0].set_value(CHAT).run()
     button("Delete this chat").click().run()
     app.button(key="example_1").click().run()
@@ -175,8 +175,11 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
     app.chat_input[0].set_value("Sample size for a lot of 600 at level II?").run()
     check("a sample size is shown as a number to check", ">80<" in record(app) and "units to check" in record(app))
     app.chat_input[0].set_value("Lot of 600 with 2 major defects, does it pass?").run()
-    check("a missing count is shown next to PASS", "Only if you found no critical and no minor defects" in record(app)
-          and record(app).count("not given, counted as 0") == 2)
+    check("a missing count never shows PASS", "NOT FINAL" in record(app) and "PASS" not in record(app)
+          and "only if you found no critical and no minor defects" in record(app) and record(app).count("Not given") == 2)
+    for q in ["Lot of 600 with 2 critical and 6 major defects, does it pass?", "And how many units at level III?", "And with 3 minor?"]:
+        app.chat_input[0].set_value(q).run()
+    check("critical defects survive a sample size question", "record fail" in record(app) and "Too many critical defects" in record(app))
     check("no errors on the page", not app.exception)
 
 print(f"\n{passed}/{passed + failed} tests passed")

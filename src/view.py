@@ -33,6 +33,16 @@ h1 { letter-spacing: -.01em; }
 .st-key-page [role="radiogroup"] label:has(input:checked) p { color: var(--ink); }
 .st-key-page [role="radiogroup"] label:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
 
+/* fields are white: grey is for text from documents and for sources */
+[data-testid="stTextInputRootElement"], [data-testid="stNumberInputContainer"], [data-testid="stTextAreaRootElement"],
+[data-testid="stDateInputField"], [data-testid="stSelectbox"] [role="group"], [data-testid="stChatInput"] > div { background: #fff; }
+[data-testid="stTextInputRootElement"] *, [data-testid="stNumberInputContainer"] *, [data-testid="stTextAreaRootElement"] * { background-color: transparent; }
+[data-testid="stButton"] button, [data-testid="stDownloadButton"] button, [data-testid="stPopoverButton"] { min-height: 44px; }
+
+/* documents */
+[class*="st-key-doc_"] { border-top: 1px solid var(--line); padding: .5rem 0; }
+[data-testid="stFileUploaderDropzoneInstructions"] { display: none; }
+
 /* the chat: the question as a heading, the answer under it */
 [data-testid="stChatMessage"] { background: none; padding: 0; gap: 0; }
 [data-testid="stChatMessageAvatarUser"], [data-testid="stChatMessageAvatarAssistant"] { display: none; }
@@ -42,7 +52,7 @@ h1 { letter-spacing: -.01em; }
 /* the inspection record */
 .record { border: 1px solid var(--line); color: var(--ink); font-size: 1rem; }
 .record .top { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
-.record .word { display: flex; align-items: center; padding: .7rem 1.4rem; font: 600 2.1rem/1 var(--din); color: #fff; background: var(--ink); }
+.record .word { white-space: nowrap; display: flex; align-items: center; padding: .7rem 1.4rem; font: 600 2.1rem/1 var(--din); color: #fff; background: var(--ink); }
 .record.pass .word { background: var(--pass); }
 .record.fail .word { background: var(--fail); }
 .record .why { padding: .8rem 1.1rem; align-self: center; }
@@ -57,12 +67,12 @@ h1 { letter-spacing: -.01em; }
 .record th:first-child { text-align: left; padding-left: 1.1rem; }
 .record tbody th { font-weight: 600; color: var(--ink); }
 .record td.found { font-weight: 700; }
-.record td.found small { display: block; font: 400 .8rem/1.2 "Source Sans", sans-serif; color: var(--muted); }
 .record th.state { text-align: left; }
 .record td.state { text-align: left; font: 600 1rem/1.3 "Source Sans", sans-serif; }
 .record tr.ok td.state { color: var(--pass); }
 .record tr.bad td.state { color: var(--fail); }
 .record td.scale, .record th.scale { width: 34%; min-width: 9rem; text-align: left; }
+.record.plan table { max-width: 32rem; }
 .record .foot { padding: .7rem 1.1rem; border-top: 1px solid var(--line); background: var(--panel); font-size: .95rem; }
 .record .care { padding: .7rem 1.1rem; background: #fff1cc; border-bottom: 1px solid var(--line); }
 .record .care p { margin: 0; }
@@ -71,10 +81,11 @@ h1 { letter-spacing: -.01em; }
 /* text from the documents */
 .brand { font: 600 1.1rem/1 var(--din); color: var(--blue); }
 .rule { margin: 0; padding: .9rem 1.1rem; background: var(--panel); }
-.rule blockquote { margin: 0; padding: 0; border: 0; color: var(--ink); white-space: pre-line; }
+.rule strong { font: 600 1.05rem/1.3 var(--din); }
+.rule blockquote { margin: .3rem 0 0; padding: 0; border: 0; color: var(--ink); white-space: pre-line; }
 .rule figcaption { margin-top: .4rem; font-size: .9rem; color: var(--muted); }
-.sources { list-style: none; margin: 0; padding: 0; }
-.sources li { margin: 0; padding: .6rem 0; }
+ul.sources { list-style: none; margin: 0 !important; padding: 0 !important; }
+.sources li { margin: 0 !important; padding: .6rem 0; }
 .sources li + li { border-top: 1px solid var(--line); }
 .sources p { margin: .2rem 0 0; color: var(--muted); font-size: .95rem; }
 .understood { margin: 0; color: var(--ink); }
@@ -108,14 +119,15 @@ h1 { letter-spacing: -.01em; }
 
 
 def gauge(found: int, accept: int) -> str:
-    """Where the count stands between 0 and the limit. Beyond the limit the scale is the same, but it ends."""
+    """Where the count stands between 0 and the limit. The mark is never on the limit line itself."""
     if found <= accept:
-        place = min(LIMIT * (found + 0.5) / (accept + 1), LIMIT - 5)       # never on the line itself
+        x = LIMIT * found / accept if accept else 0
+        place = f"clamp(9px, {x:.1f}%, calc({LIMIT}% - 12px))"
     else:
-        place = min(LIMIT + LIMIT * (found - accept - 0.5) / (accept + 1), 97)
-        place = max(place, LIMIT + 5)
+        x = LIMIT + LIMIT * (found - accept) / (accept + 1)
+        place = f"clamp(calc({LIMIT}% + 13px), {x:.1f}%, calc(100% - 10px))"
     return (f'<div class="gauge" aria-hidden="true"><i style="left:{LIMIT}%"></i><b style="left:{LIMIT}%"></b>'
-            f'<u style="left:{place:.1f}%"></u></div>')
+            f'<u style="left:{place}"></u></div>')
 
 
 def units(n: int) -> str:
@@ -127,13 +139,13 @@ def sentence(record: dict) -> tuple[str, str]:
     if record["result"] is None:
         sizes = {row["sample"] for row in record["levels"]}
         if len(sizes) > 1:
-            return "Sample", "The sample size depends on the defect level"
+            return " / ".join(f"{n:,}" for n in sorted(sizes, reverse=True)), "units to check, different for each defect level"
         size = sizes.pop()
         return f"{size:,}", "Check every unit" if size >= record["lot_size"] else "units to check"
     bad = [row["level"] for row in record["levels"] if not row["ok"]]
     assumed = [row["level"] for row in record["levels"] if not row.get("given", True)]
     if not bad and assumed:
-        return "PASS", f"Only if you found no {' and no '.join(assumed)} defects"
+        return "NOT FINAL", f"It passes only if you found no {' and no '.join(assumed)} defects"      # a hurried reader sees one word
     if not bad:
         return "PASS", "All defect counts are within the limits"
     return "FAIL", f"Too many {' and '.join(bad) if len(bad) < 3 else 'critical, major and minor'} defects"
@@ -160,16 +172,18 @@ def record_html(record: dict) -> str:
     for row in record["levels"]:
         cells = [f"<th scope='row'>{NAMES[row['level']]}</th>"]
         if judged:
-            note = "" if row.get("given", True) else "<small>not given, counted as 0</small>"
-            cells.append(f"<td class='found' data-label='Found'>{row['found']:,}{note}</td>")
+            cells.append(f"<td class='found' data-label='Found'>{row['found']:,}</td>")
         cells += [f"<td data-label='Accept up to'>{row['accept']:,}</td>", f"<td data-label='Reject from'>{row['reject']:,}</td>", f"<td data-label='AQL'>{escape(str(row['aql']))}</td>"]
-        cells += [f"<td data-label='Sample'>{row['sample']:,}</td>"] if several else []
+        cells += [f"<td data-label='Sample'>{'all ' if row['sample'] >= record['lot_size'] else ''}{row['sample']:,}</td>"] if several else []
         if judged:
             cells += [f"<td class='scale'>{gauge(row['found'], row['accept'])}</td>",
                       f"<td class='state'>{'Within limit' if row['ok'] else 'Over limit'}</td>"]
-        rows.append(f"<tr class='{'' if not judged else 'ok' if row['ok'] else 'bad'}'>{''.join(cells)}</tr>")
+        if judged and not row.get("given", True):
+            cells[1] = "<td class='found' data-label='Found'>?</td>"
+            cells[-2:] = ["<td class='scale'></td>", "<td class='state'>Not given</td>"]
+        rows.append(f"<tr class='{'' if not judged or not row.get('given', True) else 'ok' if row['ok'] else 'bad'}'>{''.join(cells)}</tr>")
     warnings = "".join(f"<p>{escape(w)}</p>" for w in record["warnings"])
-    kind = {"PASS": "pass", "FAIL": "fail"}.get(record["result"], "plan")
+    kind = {"PASS": "pass", "FAIL": "fail", "NOT FINAL": "open"}.get(word, "plan")
     return (f"<section class='record {kind}' aria-label='{escape(word)}: {escape(why)}'>"
             f"<div class='top'><div class='word'>{word}</div><div class='why'><strong>{why}</strong><span>{facts}</span></div></div>"
             + (f"<div class='care'>{warnings}</div>" if warnings else "") +
@@ -179,8 +193,12 @@ def record_html(record: dict) -> str:
 
 def rule_html(rule: dict) -> str:
     """The exact text of a rule. HTML, not Markdown: a PDF must not add pictures or links to the page."""
-    return (f"<figure class='rule'><blockquote>{escape(rule['text'])}</blockquote>"
-            f"<figcaption>The full rule in {escape(rule['source'])}, page {rule['page']}</figcaption></figure>")
+    return (f"<figure class='rule'><strong>Rule from your document</strong><blockquote>{escape(rule['text'])}</blockquote>"
+            f"<figcaption>{escape(rule['source'])}, page {rule['page']}</figcaption></figure>")
+
+
+def files_html(names: list[str]) -> str:
+    return f"<ul class='sources'>{''.join(f'<li>{escape(n)}</li>' for n in names)}</ul>"
 
 
 def sources_html(sources: list[dict]) -> str:

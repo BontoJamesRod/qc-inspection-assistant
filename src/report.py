@@ -60,8 +60,8 @@ def sample_text(report: dict) -> str:
 
 def reason(report: dict) -> str:
     """Why it passed or failed, in one line."""
-    if report["failed_levels"]:
-        return f"Too many defects: {', '.join(report['failed_levels'])}."
+    if bad := report["failed_levels"]:
+        return f"Too many {', '.join(bad[:-1]) + ' and ' if len(bad) > 1 else ''}{bad[-1]} defects."
     return "All defect counts are within the limits."
 
 

@@ -110,7 +110,8 @@ def read_lot(q: str, nums: list[Num]) -> tuple[int | None, bool, set[int]]:
         before, after = q[:n.start], q[n.end:]
         unit = re.match(rf"[\s-]*{UNITS}\b", after)
         if re.search(rf"\b{SAMPLED}\s+(?:only\s+|a total of\s+)?$|\bsamples?(?:\s+(?:size|of|is|was|were|:|=))*\s*[:=]?\s*$", before) \
-                or re.match(rf"\s*(?:{UNITS}\s+)?(?:(?:were|was|are|is)\s+)?(?:{SAMPLED}|samples?)\b", after):
+                or re.match(rf"\s*(?:{UNITS}\s+)?(?:(?:were|was|are|is)\s+)?(?:{SAMPLED}|samples?)\b", after) \
+                and not re.search(rf"\b{LOT}\s+(?:size\s+)?of\s+$", before):         # but "a lot of 900 sampled at level I" is the lot
             used.add(i)                                        # "80 units checked" is the sample
         elif re.search(rf"\b{LOT}\b(?:\s+(?:size|quantity|qty|of|is|was))+\s*[:=]?\s*$", before) \
                 or (unit and re.search(rf"\b{LOT}\s+(?:has|had|contains)\s+$", before) and not re.match(rf"\s*{UNITS}\s+(?:with\s+|of\s+)?(?:critical|major|minor)", after)) \

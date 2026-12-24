@@ -1,7 +1,7 @@
 set,previous,question,mode,must,must_not
 dev,How many units do I sample for a lot of 600?,"What about 2,000?",calculator,sample 125,
 dev,How many units do I sample for a lot of 600?,I found 6 major and 2 minor defects. Does it pass?,calculator,**FAIL;lot of 600,
-dev,"How many units do I sample for a lot of 2,000?",And if I found 6 major defects?,calculator,"**PASS;lot of 2,000",
+dev,"How many units do I sample for a lot of 2,000?",And if I found 6 major defects?,calculator,"passes only if;lot of 2,000",
 dev,"A lot of 2,000 had 0 critical, 6 major and 5 minor defects. Does it pass?",And with 11 minor?,calculator,**FAIL;major 6 found;minor 11 found,
 dev,"A lot of 2,000 had 0 critical, 6 major and 11 minor defects. Does it pass?",Why?,calculator,minor 11 found,
 dev,"6 major and 11 minor defects, does it pass?","2,000",calculator,"**FAIL;lot of 2,000",

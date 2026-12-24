@@ -192,14 +192,17 @@ def answer_judgement(question: str) -> dict:
     level = "" if plan["from_guide"] else f" at Level {plan['level']}"
     limits = " Limits: Level II, AQL 0 / 2.5 / 4.0." if plan["from_guide"] else ""       # so a missed setting is visible
     checked = f" with a sample of {r['sample_size']:,}" if same else ""
-    text = f"**{r['result']}.** For a lot of {lot:,} units{level}{checked}: " + "; ".join(parts) + "." + limits
+    missing = [name for name in LEVELS if name not in counts]
+    verdict = f"**{r['result']}.**"
+    if missing and r["result"] == "PASS":
+        verdict = f"**Not final.** It passes only if you found no {' and no '.join(missing)} defects."
+    text = f"{verdict} For a lot of {lot:,} units{level}{checked}: " + "; ".join(parts) + "." + limits
     warning = ""
     if not same:
         warning = ("The sample size is not the same for every defect type: "
                  + ", ".join(f"{name} {size:,} units" for name, size in sizes.items())
                  + ". This result is only correct if you counted each type in its own sample size.")
         text += f" {warning}"
-    missing = [name for name in LEVELS if name not in counts]
     assumed = f"You gave no count for {' or '.join(missing)}, so I used 0." if missing else ""
     text += f" {assumed}" if missing else ""
     rows = [{**row, "given": row["level"] in counts} for row in level_rows(plan, full)]
@@ -234,8 +237,8 @@ def asks_for_plan(question: str, rest: str) -> bool:
 
 
 def agent_answer(question: str, top_k: int = TOP_K, source: str | None = None) -> dict:
-    # "source" limits the search in the documents. It never applies to a calculation: the limits always
-    # come from the AQL tables, and the model must not judge a lot from another document.
+    # "source" limits the search in the documents. It never applies to a clear calculation: the limits
+    # always come from the AQL tables, and the model must not judge a lot from another document.
     settings = read_settings(question)
     lot, lot_unclear = find_lot_size(settings.rest)
     counts, counts_unclear = find_counts(settings.rest)
@@ -244,9 +247,9 @@ def agent_answer(question: str, top_k: int = TOP_K, source: str | None = None) -
         return answer_judgement(question)
     if has_lot and settings and asks_for_plan(question, settings.rest):
         return answer_sample_plan(question)
-    if not is_answerable(retrieve(question, top_k=1, source=None if has_lot else source), MIN_SCORE, question):
+    if not is_answerable(retrieve(question, top_k=1, source=source), MIN_SCORE, question):
         return {"answer": NOT_FOUND, "chunks": [], "answered": False, "trace": [], "mode": "refused"}
-    if has_lot:
+    if has_lot and source in (None, AQL_SOURCE["source"]):     # "an order of 600" in a manual is about that manual
         tool = pick_tool(question)                 # without a lot size there is nothing to calculate
         if tool in CALCULATORS:
             return CALCULATORS[tool](question)

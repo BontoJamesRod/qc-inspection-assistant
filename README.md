@@ -2,7 +2,7 @@
 
 An AI assistant that answers quality-inspection questions from company documents, with page-level sources. It runs fully locally: no API key, and documents never leave the computer.
 
-![Chat answering a sampling question with a source, and refusing an off-topic question](docs/screenshot.jpg)
+![A lot fails: a table shows each defect count against its limit. Below it, a rule quoted from the checklist](docs/screenshot.jpg)
 
 ## The problem
 
@@ -31,7 +31,7 @@ Phase B: answer a question (src/app.py)
 | 5. Retrieve | `src/retrieve.py` | Finds the top-k chunks for a question; refuses early if the best match is too weak |
 | 6. Generate | `src/generate.py` | Prompts the local LLM to answer only from the retrieved chunks, cite them, and refuse otherwise |
 | 7. Sources | `src/sources.py` | Lists the sources and checks every citation the model wrote |
-| 8. Interface | `src/app.py` | Streamlit chat with sources, citation warnings, filters and thumbs up/down feedback |
+| 8. Interface | `src/app.py`, `src/view.py` | Streamlit pages for questions, reports and documents, and how a result looks (see below) |
 | 9. Evaluation | `eval/run_eval.py` | Grades the system on a fixed question set and compares settings |
 | 10. Agent | `src/agent.py`, `src/read_numbers.py`, `src/aql_settings.py`, `src/aql_table.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
 | 11. Your documents | `src/library.py`, `src/ocr.py` | Checks, saves and indexes PDFs added in the app, and reads scanned pages |
@@ -59,7 +59,7 @@ anything else                             -> score check -> RAG pipeline (pieces
 
 - **Fixed rules read the numbers** (`src/read_numbers.py`), including "twenty-one major", "minor: 15", "1 crit" and "3.5k units".
 - **Code writes the answer**, so it can't contradict the calculation.
-- **Unclear means ask.** Every defect level you mention must match one clear number. Two possible lot sizes, two counts for one level, or an AQL without a defect type: it asks and gives no verdict. A level you don't mention is taken as 0, and the answer says that.
+- **Unclear means ask.** Every defect level you mention must match one clear number. Two possible lot sizes, two counts for one level, or an AQL without a defect type: it asks and gives no verdict. If you leave a level out and the rest is within the limits, the result is "Not final", never PASS.
 
 **A bug this fixed.** An earlier version skipped a level it couldn't read. "Lot of 600, 2 majors and 1 crit" became 0 critical and PASS. The new rules were tried on 36,288 generated sentences: 29,151 read right, 7,137 answered with a question, 0 read wrong. Those sentences come from my own patterns, so real wording can still surprise it.
 
@@ -107,13 +107,24 @@ Asked "Is a seam considered broken if it is shorter than 1 cm?", the model says 
 
 The model itself is not better: it still called a missing manual a major defect in every run, above a quoted rule that says minor. The quote also appears under some answers that were already right.
 
+## How a result looks
+
+An inspector may be standing, in a hurry, or reading in a second language, so a result starts with one word: PASS, FAIL or NOT FINAL. Under it, a table puts each count next to its limit, and a small go/no-go gauge shows how close it was. The document and page come last.
+
+- **Green and red only mean pass and fail.** Each also has a word and its own shape, for people who can't tell the colours apart. Buttons and tabs are blue.
+- **The rule comes before the AI's explanation**, with a note to follow the rule if they differ.
+- **No developer settings on the page.** An earlier switch let the model judge a lot by itself. It's gone.
+- **On a phone** each defect level gets its own block, so the result is never off the screen.
+
 ## Inspection report
 
-The "Inspection report" page takes a lot size, the defect counts and, if needed, another inspection level or AQL. The same calculator decides PASS or FAIL, and the result can be downloaded as a PDF with the limits, the source and space for notes. The app doesn't store what is typed there. "Save chat" in the sidebar downloads the conversation.
+![The report page says how many units to check before any defects are entered](docs/screenshot_report.jpg)
+
+The "Inspection report" page takes a lot size, the defect counts and, if needed, another inspection level or AQL. The same calculator decides PASS or FAIL, and the result can be downloaded as a PDF with the limits, the source and space for notes. The app doesn't store what is typed there. "Save chat" on the Ask page downloads the conversation.
 
 ## Your own documents
 
-Add PDFs in the sidebar and ask about them straight away. They are stored in `data/my_docs/`, which Git ignores, and never leave the computer. Damaged and password-protected files are refused with a reason. Uploading a file with the same name replaces the old version.
+Add PDFs on the Documents page and ask about them straight away. They are stored in `data/my_docs/`, which Git ignores, and never leave the computer. Damaged and password-protected files are refused with a reason. Uploading a file with the same name replaces the old version.
 
 **Scanned pages are read on your computer too** (OCR with [RapidOCR](https://github.com/RapidAI/RapidOCR)), at about 2 seconds a page and up to 60 scanned pages per file. Because OCR can misread a number:
 
@@ -196,7 +207,7 @@ Other tools:
 python src/retrieve.py "What counts as a broken seam?"   # see which chunks are found
 python src/sources.py "How should zippers be tested?"    # answer + sources + citation check
 python src/agent.py "For a lot of 600 units how many do I sample?"  # agent + tool trace
-python tests/run_all.py                                  # all 574 tests, no Ollama needed
+python tests/run_all.py                                  # all 595 tests, no Ollama needed
 python eval/run_followups.py test                        # follow-up accuracy (needs Ollama)
 python eval/run_hard_questions.py test                   # exceptions and refusals (needs Ollama)
 python eval/run_layouts.py dev                           # tables and columns (needs Ollama)

@@ -16,6 +16,11 @@ from question_parser import find_counts, find_lot_size  # noqa: E402
 passed = failed = 0
 
 
+def starts_with(answer: str, want: str) -> bool:
+    """PASS with a level nobody mentioned is "Not final": the page must not show a plain PASS."""
+    return answer.startswith(f"**{want}.**") or want == "PASS" and answer.startswith("**Not final.** It passes only if you found no")
+
+
 def check(name: str, condition: bool, detail: object = "") -> None:
     global passed, failed
     passed += bool(condition)
@@ -61,7 +66,7 @@ VERDICTS = [
 ]
 for q, want in VERDICTS:
     r = agent.agent_answer(q)
-    check(q, r["answered"] and r["answer"].startswith(f"**{want}.**"), r["answer"])
+    check(q, r["answered"] and starts_with(r["answer"], want), r["answer"])
 
 REFUSED = [
     "Lot of 600, critical defect found, 2 major. Pass?",            # how many critical?
