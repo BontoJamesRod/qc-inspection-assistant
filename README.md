@@ -24,7 +24,7 @@ Phase B: answer a question (src/app.py)
 
 | Step | File | What it does |
 |---|---|---|
-| 1. Load | `src/loader.py` | Reads each PDF page and keeps its file name and page number |
+| 1. Load | `src/loader.py`, `src/layout.py` | Reads each PDF page, including tables and columns, and keeps its file name and page number |
 | 2. Chunk | `src/chunker.py` | Splits each page into ~500-character chunks with overlap, cutting at natural breaks. Chunks never cross pages, so each has one exact page number |
 | 3. Embed | `src/embedder.py` | Turns text into vectors with `all-MiniLM-L6-v2`, so search works by meaning, not exact words |
 | 4. Store | `src/store.py` | Saves chunks, vectors and metadata in a local ChromaDB collection |
@@ -33,10 +33,11 @@ Phase B: answer a question (src/app.py)
 | 7. Sources | `src/sources.py` | Lists the sources and checks every citation the model wrote |
 | 8. Interface | `src/app.py` | Streamlit chat with sources, citation warnings, filters and thumbs up/down feedback |
 | 9. Evaluation | `eval/run_eval.py` | Grades the system on a fixed question set and compares settings |
-| 10. Agent | `src/agent.py`, `src/question_parser.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
+| 10. Agent | `src/agent.py`, `src/read_numbers.py`, `src/aql_settings.py`, `src/aql_table.py`, `src/tools.py` | Sends sample-size and pass/fail questions to exact AQL calculators (see below) |
 | 11. Your documents | `src/library.py`, `src/ocr.py` | Checks, saves and indexes PDFs added in the app, and reads scanned pages |
 | 12. Follow-ups | `src/followup.py` | Turns "What about 2,000?" into a complete question (see below) |
 | 13. Whole rule | `src/rules.py` | Quotes the exact rule when an answer leaves part of it out (see below) |
+| 14. Report | `src/report.py` | Makes an inspection report as a PDF, and saves the chat as a file |
 
 ## Calculator tools: code decides, not the model
 
@@ -56,9 +57,15 @@ anything else                             -> score check -> RAG pipeline (pieces
 
 **Why the model no longer touches the verdict.** In the first version the model passed the numbers and phrased the result. Asked "Does a lot of 600 with 6 major defects pass?", the calculator returned FAIL and the model wrote "The inspection passes." For lots outside the table, it made up an answer. The evaluation set didn't contain these cases, so the score was still 100%. Now:
 
-- **Fixed rules read the numbers** (`src/question_parser.py`), including "three major", "minor: 15" and "3.5k units".
+- **Fixed rules read the numbers** (`src/read_numbers.py`), including "twenty-one major", "minor: 15", "1 crit" and "3.5k units".
 - **Code writes the answer**, so it can't contradict the calculation.
-- **Unclear means ask.** Two possible lot sizes, two counts for one level, another AQL or inspection level, or a lot outside 281 to 35,000 units: it says so and gives no verdict. A level with no count is taken as 0, and the answer says that.
+- **Unclear means ask.** Every defect level you mention must match one clear number. Two possible lot sizes, two counts for one level, or an AQL without a defect type: it asks and gives no verdict. A level you don't mention is taken as 0, and the answer says that.
+
+**A bug this fixed.** An earlier version skipped a level it couldn't read. "Lot of 600, 2 majors and 1 crit" became 0 critical and PASS. The new rules were tried on 36,288 generated sentences: 29,151 read right, 7,137 answered with a question, 0 read wrong. Those sentences come from my own patterns, so real wording can still surprise it.
+
+**Other lots, levels and AQLs.** The sample company guide covers lots of 281 to 35,000 units at Level II with AQL 0 / 2.5 / 4.0. For everything else the calculator uses the general ISO 2859-1 / ANSI Z1.4 table (single sampling, normal inspection): lots from 2 units, all seven inspection levels, AQL 0.10 to 10. The answer then says it doesn't come from the company guide.
+
+I couldn't check that table against the official standard, which is paid. It comes from several public copies. One of them differed in 15 cells; I followed the others, because only they fit the table's regular pattern, and a test checks that pattern. A 2026 edition of the standard exists and wasn't compared. **Check the limits against your own copy before a real inspection.**
 
 Measured on 31 answerable questions (8 of them calculations) and 6 unanswerable ones ([`eval/results_agent.md`](eval/results_agent.md), three runs on 2026-12-23; the file shows the last one):
 
@@ -71,7 +78,7 @@ Measured on 31 answerable questions (8 of them calculations) and 6 unanswerable 
 | Answers with every citation correct | 80 to 93% | **94 to 100% (29 to 31 of 31)** |
 | Average time per answer | 0.7 s | **0.4 s** |
 
-The model's wording changes between runs, so the table gives the range. 35 offline tests in `tests/test_agent.py` keep every wording that has gone wrong before.
+The model's wording changes between runs, so the table gives the range. The offline tests in `tests/test_agent.py` keep every wording that has gone wrong before.
 
 ## Follow-up questions
 
@@ -100,6 +107,10 @@ Asked "Is a seam considered broken if it is shorter than 1 cm?", the model says 
 
 The model itself is not better: it still called a missing manual a major defect in every run, above a quoted rule that says minor. The quote also appears under some answers that were already right.
 
+## Inspection report
+
+The "Inspection report" page takes a lot size, the defect counts and, if needed, another inspection level or AQL. The same calculator decides PASS or FAIL, and the result can be downloaded as a PDF with the limits, the source and space for notes. The app doesn't store what is typed there. "Save chat" in the sidebar downloads the conversation.
+
 ## Your own documents
 
 Add PDFs in the sidebar and ask about them straight away. They are stored in `data/my_docs/`, which Git ignores, and never leave the computer. Damaged and password-protected files are refused with a reason. Uploading a file with the same name replaces the old version.
@@ -119,6 +130,15 @@ Measured on the sample documents turned into simulated scans ([`eval/results_ocr
 | 50 dpi (very low quality) | 67.9%, mostly words stuck together | 178/178 |
 
 These are simulated. Stamps, handwriting, folds and shadows weren't tested, so expect worse on real scans.
+
+**Tables and columns.** A PDF stores only where each piece of text goes, so a table can lose its headers. `src/layout.py` uses the places and drawn lines to write each row as "Flaw: Oil stain; Zone A: Not allowed; Zone C: 6 mm", and reads columns one after the other. If a number on the page is missing from the result, the normal reader does that page.
+
+| Questions about pages with tables or columns, asked twice ([`eval/layouts`](eval/layouts)) | Before | After |
+|---|---|---|
+| Practice questions | 42 of 46 | 44 of 46 |
+| Held-back questions | 46 of 54 | **49 of 54** |
+
+That is a small gain, because the model often coped with the unordered text. The reader itself was also tried on 640 random tables: 1 came out wrong (so tight that its columns touched) and 10 lost their header names or a cell's place. All of these files were made for testing. Real factory PDFs haven't been tried.
 
 ## Results
 
@@ -147,9 +167,9 @@ Ranges come from running the evaluation more than once: the model's answers vary
 ## Limitations and next steps
 
 - **Reasoning errors in document answers.** Table lookups are now handled by the calculator tools, but document answers can still be wrong even when the right page is retrieved: the model picked a nearby rule instead of the one asked about, and in manual tests listed major defects as "critical". A larger model (for example 7–8B, or an online model) is the next thing to test.
-- **The calculators cover one table.** They use General Inspection Level II with the default AQLs (0 / 2.5 / 4.0). Other inspection levels or client-specific AQLs would need their tables added.
+- **The AQL table isn't checked against the official standard.** Double sampling and tightened or reduced inspection aren't covered: the app says so and gives no verdict.
 - **Grading checks that the key fact is present.** It does not catch an extra wrong claim inside an otherwise correct answer. An LLM-as-judge or human review would cover that.
-- **Small, clean documents.** The four sample PDFs are fictional, text-based and well structured. Real documents with complex tables or two columns would need table-aware parsing.
+- **Small, clean documents.** The four sample PDFs are fictional and well structured. Tables on scanned or rotated pages, check boxes that are drawn, and tables with almost no space between columns can still lose their headers.
 - **The small model can miss an exception or get a level wrong.** The quoted rule under the answer is the part to trust. It needs numbered rules ("3.1 ..."), so documents without them get no quote.
 - **Unusual wording can still be refused.** The key word check fixed the one known case, but changed nothing in the held-back questions.
 - **Scans were only tested with simulated pages.** Handwriting isn't supported, and a rebuild with `ingest.py` reads every scan again.
@@ -176,9 +196,10 @@ Other tools:
 python src/retrieve.py "What counts as a broken seam?"   # see which chunks are found
 python src/sources.py "How should zippers be tested?"    # answer + sources + citation check
 python src/agent.py "For a lot of 600 units how many do I sample?"  # agent + tool trace
-python tests/run_all.py                                  # all 150 tests, no Ollama needed
+python tests/run_all.py                                  # all 574 tests, no Ollama needed
 python eval/run_followups.py test                        # follow-up accuracy (needs Ollama)
 python eval/run_hard_questions.py test                   # exceptions and refusals (needs Ollama)
+python eval/run_layouts.py dev                           # tables and columns (needs Ollama)
 python eval/run_ocr.py                                   # scan accuracy, a few minutes
 python eval/run_eval.py                                  # full evaluation (~5 minutes)
 python eval/run_eval.py --agent                          # plain RAG vs agent
