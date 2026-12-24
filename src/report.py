@@ -23,7 +23,7 @@ from pathlib import Path
 from fontTools.ttLib import TTCollection, TTFont
 from fpdf import FPDF
 
-from tools import AQL_SOURCE, DEFAULT_LEVEL, aql_sample_plan, aql_text, judge_inspection
+from tools import DEFAULT_LEVEL, aql_sample_plan, judge_inspection, level_rows, limits_note, limits_source
 
 logging.getLogger("fontTools.subset").setLevel(logging.ERROR)     # harmless notes about font details
 
@@ -39,18 +39,16 @@ def make_report(reference: str, inspector: str, day: date, lot_size: int,
     aqls = {"major": major_aql, "minor": minor_aql}
     verdict = judge_inspection(lot_size, critical, major, minor, level, aqls)
     plan = aql_sample_plan(lot_size, level, aqls)
-    kind = "Special" if level.startswith("S") else "General"
-    table = (f"{AQL_SOURCE['source']}, page {AQL_SOURCE['page']}" if plan["from_guide"] else
-             "the general ISO 2859-1 / ANSI Z1.4 table (single sampling, normal inspection), not the company's guide")
+    sizes = {plan[name]["sample_size"] for name in LEVELS}
+    warnings = ["The sample size is not the same for every defect level. This result is only correct if each level "
+                "was counted in its own sample size."] if len(sizes) > 1 else []
     found = {"critical": critical, "major": major, "minor": minor}
     return {
         "reference": reference, "inspector": inspector, "date": day, "notes": notes,
         "lot_size": lot_size, "sample_size": verdict["sample_size"], "result": verdict["result"],
         "failed_levels": verdict["failed_levels"],
-        "levels": [{"level": name, "aql": aql_text(plan[name]["aql"]), "found": found[name],
-                    "sample": plan[name]["sample_size"], "accept": plan[name]["accept"], "reject": plan[name]["reject"],
-                    "ok": name not in verdict["failed_levels"]} for name in LEVELS],
-        "source": f"{table} ({kind} Inspection Level {level}, lots of {plan['lot_range']})",
+        "level": level, "levels": level_rows(plan, found),
+        "source": limits_source(plan), "warnings": warnings + limits_note(plan["from_guide"]),
     }
 
 
@@ -199,7 +197,7 @@ def inspection_pdf(report: dict) -> tuple[bytes, list[str]]:
     pdf.ln(3)
 
     # The word says it, the colour only helps
-    pdf.set_fill_color(*((22, 110, 60) if report["result"] == "PASS" else (170, 30, 30)))
+    pdf.set_fill_color(*((23, 101, 58) if report["result"] == "PASS" else (174, 31, 27)))
     pdf.set_text_color(255)
     pdf.set_font(pdf.main, "B", 22)
     pdf.cell(38, 16, report["result"], align="C", fill=True)
@@ -229,7 +227,11 @@ def inspection_pdf(report: dict) -> tuple[bytes, list[str]]:
         table.row(["Defect level", "AQL", "Found", "Accept up to", "Reject from", "Result"])
         for r in report["levels"]:
             table.row([r["level"].capitalize(), str(r["aql"]), str(r["found"]), str(r["accept"]), str(r["reject"]),
-                       "OK" if r["ok"] else "Too many"])
+                       "Within limit" if r["ok"] else "Over limit"])
+
+    for warning in report["warnings"]:
+        pdf.ln(3)
+        pdf.write_text(f"Note: {warning}", bold=True)
 
     if report["notes"].strip():
         pdf.heading("Defects and notes")

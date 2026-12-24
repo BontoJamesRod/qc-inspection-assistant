@@ -35,7 +35,7 @@ from followup import ASK_AQL_TYPE, ASK_LOT, ASK_WHICH_LOT
 from generate import NOT_FOUND, OLLAMA_MODEL, TEMPERATURE, answer
 from question_parser import LEVELS, find_counts, find_lot_size
 from retrieve import MIN_SCORE, TOP_K, is_answerable, retrieve
-from tools import AQL_SOURCE, DEFAULT_LEVEL, ToolError, aql_text
+from tools import AQL_SOURCE, DEFAULT_LEVEL, ToolError, aql_text, level_rows, limits_note, limits_source
 from tools import aql_sample_plan as _aql_sample_plan
 from tools import judge_inspection as _judge_inspection
 
@@ -81,11 +81,15 @@ NOT_THE_GUIDE = ("**This comes from the general ISO 2859-1 / ANSI Z1.4 table (si
                  "not from your company's guide.**")
 
 
-def reply(text: str, tool: str, arguments: dict, ok: bool = True, from_guide: bool = True) -> dict:
+def reply(text: str, tool: str, arguments: dict, ok: bool = True, from_guide: bool = True,
+          record: dict | None = None) -> dict:
     """An answer written by code. From the guide, its text is also the source text shown to the user.
     From the general table there is no document to show, so there is no citation and no source."""
     cite = ok and from_guide
-    return {"answer": f"{text} {CITE}" if cite else f"{text} {NOT_THE_GUIDE}" if ok else text,
+    if record:
+        record = {**record, "warnings": [*filter(None, record["warnings"]), *limits_note(from_guide)]}
+    return {"record": record,           # the same result as data, for the page
+            "answer": f"{text} {CITE}" if cite else f"{text} {NOT_THE_GUIDE}" if ok else text,
             "chunks": [{**AQL_SOURCE, "text": text, "score": 1.0, "id": tool}] if cite else [],
             "answered": ok, "mode": "calculator",
             "trace": [{"tool": tool, "arguments": arguments, "ok": ok, "result": text}]}
@@ -155,7 +159,9 @@ def answer_sample_plan(question: str) -> dict:
     else:
         start = f"For a lot of {lot:,} units, the sample size is not the same for every defect type {where}."
     text = " ".join([start, limits("Major", major), limits("Minor", minor), limits("Critical", critical)])
-    return reply(text + defaults_used(settings, plan), tool, shown(lot, settings), from_guide=plan["from_guide"])
+    record = {"lot_size": lot, "level": plan["level"], "result": None, "levels": level_rows(plan),
+              "source": limits_source(plan), "warnings": [defaults_used(settings, plan).strip()]}
+    return reply(text + defaults_used(settings, plan), tool, shown(lot, settings), from_guide=plan["from_guide"], record=record)
 
 
 def answer_judgement(question: str) -> dict:
@@ -187,14 +193,19 @@ def answer_judgement(question: str) -> dict:
     limits = " Limits: Level II, AQL 0 / 2.5 / 4.0." if plan["from_guide"] else ""       # so a missed setting is visible
     checked = f" with a sample of {r['sample_size']:,}" if same else ""
     text = f"**{r['result']}.** For a lot of {lot:,} units{level}{checked}: " + "; ".join(parts) + "." + limits
+    warning = ""
     if not same:
-        text += (" The sample size is not the same for every defect type: "
+        warning = ("The sample size is not the same for every defect type: "
                  + ", ".join(f"{name} {size:,} units" for name, size in sizes.items())
                  + ". This result is only correct if you counted each type in its own sample size.")
+        text += f" {warning}"
     missing = [name for name in LEVELS if name not in counts]
-    if missing:
-        text += f" You gave no count for {' or '.join(missing)}, so I used 0."
-    return reply(text + defaults_used(settings, plan), tool, arguments, from_guide=plan["from_guide"])
+    assumed = f"You gave no count for {' or '.join(missing)}, so I used 0." if missing else ""
+    text += f" {assumed}" if missing else ""
+    rows = [{**row, "given": row["level"] in counts} for row in level_rows(plan, full)]
+    record = {"lot_size": lot, "level": plan["level"], "result": r["result"], "levels": rows,
+              "source": limits_source(plan), "warnings": [warning, defaults_used(settings, plan).strip()]}
+    return reply(text + defaults_used(settings, plan), tool, arguments, from_guide=plan["from_guide"], record=record)
 
 
 CALCULATORS = {"aql_sample_plan": answer_sample_plan, "judge_inspection": answer_judgement}
@@ -223,22 +234,19 @@ def asks_for_plan(question: str, rest: str) -> bool:
 
 
 def agent_answer(question: str, top_k: int = TOP_K, source: str | None = None) -> dict:
-    # The calculators use the AQL guide, so they stay out of a search limited to another document.
-    calculators_allowed = source in (None, AQL_SOURCE["source"])
+    # "source" limits the search in the documents. It never applies to a calculation: the limits always
+    # come from the AQL tables, and the model must not judge a lot from another document.
     settings = read_settings(question)
     lot, lot_unclear = find_lot_size(settings.rest)
     counts, counts_unclear = find_counts(settings.rest)
     has_lot, has_counts = lot is not None or lot_unclear, bool(counts or counts_unclear)
     if has_counts and (has_lot or asks_for_verdict(question)):       # an obvious calculation: no model needed
-        if not calculators_allowed:                # and the model must not judge it from another document
-            return reply(f"To calculate this I need the AQL table. Set \"Search in\" to \"All documents\" or "
-                         f"\"{AQL_SOURCE['source']}\".", "judge_inspection", shown(lot, settings), ok=False)
         return answer_judgement(question)
-    if calculators_allowed and has_lot and settings and asks_for_plan(question, settings.rest):
+    if has_lot and settings and asks_for_plan(question, settings.rest):
         return answer_sample_plan(question)
-    if not is_answerable(retrieve(question, top_k=1, source=source), MIN_SCORE, question):
+    if not is_answerable(retrieve(question, top_k=1, source=None if has_lot else source), MIN_SCORE, question):
         return {"answer": NOT_FOUND, "chunks": [], "answered": False, "trace": [], "mode": "refused"}
-    if calculators_allowed and has_lot:
+    if has_lot:
         tool = pick_tool(question)                 # without a lot size there is nothing to calculate
         if tool in CALCULATORS:
             return CALCULATORS[tool](question)

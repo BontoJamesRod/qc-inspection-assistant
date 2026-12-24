@@ -88,6 +88,29 @@ def aql_sample_plan(lot_size: int, level: str = DEFAULT_LEVEL, aqls: dict | None
             "sample_size": max(found[name]["sample_size"] for name in DEFAULT_AQLS), **found}
 
 
+def limits_source(plan: dict) -> str:
+    """Where the limits of a plan come from, for the page and the report."""
+    kind = "Special" if plan["level"].startswith("S") else "General"
+    table = (f"{AQL_SOURCE['source']}, page {AQL_SOURCE['page']}" if plan["from_guide"] else
+             "the general ISO 2859-1 / ANSI Z1.4 table (single sampling, normal inspection), not the company's guide")
+    return f"{table} ({kind} Inspection Level {plan['level']}, lots of {plan['lot_range']})"
+
+
+def limits_note(from_guide: bool) -> list[str]:
+    return [] if from_guide else ["These limits come from a general AQL table, not from your company's guide. "
+                                  "Check them against your own standard before you decide."]
+
+
+def level_rows(plan: dict, found: dict | None = None) -> list[dict]:
+    """One row per defect level, for the page and the report: limits, and the count if there is one."""
+    rows = []
+    for name in ("critical", "major", "minor"):
+        row = {"level": name, "aql": aql_text(plan[name]["aql"]), "sample": plan[name]["sample_size"],
+               "accept": plan[name]["accept"], "reject": plan[name]["reject"]}
+        rows.append({**row, "found": found[name], "ok": found[name] < row["reject"]} if found else row)
+    return rows
+
+
 def judge_inspection(lot_size: int, critical_found: int, major_found: int, minor_found: int,
                      level: str = DEFAULT_LEVEL, aqls: dict | None = None) -> dict:
     """PASS or FAIL for an inspection result, with the reason for each defect level."""

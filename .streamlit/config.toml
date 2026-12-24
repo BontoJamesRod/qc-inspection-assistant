@@ -4,3 +4,23 @@ maxUploadSize = 25
 
 [browser]
 gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+
+# Blue is for things you can press. Green and red are kept for PASS and FAIL (see src/view.py).
+[theme]
+base = "light"
+primaryColor = "#1d3f8f"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#eef1f4"
+textColor = "#17212b"
+borderColor = "#8794a1"
+linkColor = "#1d3f8f"
+headingFont = "Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow', sans-serif"
+headingFontSizes = ["2rem", "1.35rem", "1.1rem"]
+headingFontWeights = [600, 600, 600]
+baseRadius = "3px"
+buttonRadius = "3px"
+showWidgetBorder = true
+showSidebarBorder = true

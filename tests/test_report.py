@@ -41,7 +41,7 @@ text = one_line(pages("PO-1042 Shirts", "Ana Peña", 2000, 0, 6, 11, "2 x broken
 check("FAIL, with the level that failed", "FAIL" in text and "PASS" not in text and "Too many defects: minor." in text)
 check("the details are there", all(t in text for t in ("PO-1042 Shirts", "Ana Peña", "24 December 2026", "2,000 units",
                                                        "125 units", "2 x broken seam")))
-check("found, accept and reject per level", "Major 2.5 6 7 8 OK" in text and "Minor 4.0 11 10 11 Too many" in text)
+check("found, accept and reject per level", "Major 2.5 6 7 8 Within limit" in text and "Minor 4.0 11 10 11 Over limit" in text)
 check("the source and who calculated it", "aql_sampling_guide.pdf, page 2" in text and "calculated by code" in text
       and "inspector should check" in text)
 text = one_line(pages()[0][0])
@@ -83,8 +83,8 @@ long, _ = pages(notes=notes)
 joined = " ".join(long)
 check("long notes continue on new pages", len(long) > 2 and all(f"Defect{i} " in joined for i in range(150)))
 check("every page is numbered", all(f"Page {i} of {len(long)}" in p for i, p in enumerate(long, 1)))
-long, _ = pages(reference="R" * 200, notes="W" * 3000)
-check("a very long word is wrapped, not cut", "".join(long).count("W") == 3000 and "".join(long).count("R") >= 200)
+long, _ = pages(reference="R" * 200, notes="Z" * 3000)
+check("a very long word is wrapped, not cut", "".join(long).count("Z") == 3000 and "".join(long).count("R") >= 200)
 check("20,000 characters with emoji work", len(pages(notes="缝 😀 seam " * 2000)[0]) > 3)
 
 # ---------- characters ----------

@@ -94,6 +94,7 @@ def combine_numbers(question: str, previous: dict) -> str | None:
         return None                       # unclear, or nothing to build on
     settings = old.updated(new)
     extra = settings.text()
+    judge_again = old_counts and not re.search(r"\b(?:how many|sampl\w+)\b", question, re.I)     # or only the sample size?
     if old_lot and old_counts and lot is None and (more := added(new.rest)):
         return verdict_question(old_lot, {**old_counts, **{k: old_counts.get(k, 0) + n for k, n in more.items()}}, extra)
     if counts_unclear:                    # with the lot, the calculator asks for the counts. The model stays out of it.
@@ -106,7 +107,7 @@ def combine_numbers(question: str, previous: dict) -> str | None:
     if only and not counts and not new and (new_lot := to_int(only.group(1))) is not None:
         return verdict_question(new_lot, old_counts, extra) if old_counts else sample_question(new_lot, extra)
     if lot is not None and new and changes_settings(question):          # "and 900 units at level III?"
-        return verdict_question(lot, old_counts, extra) if old_counts else sample_question(lot, extra)
+        return verdict_question(lot, old_counts, extra) if judge_again else sample_question(lot, extra)
     if lot is not None:                   # names its own lot, so only the level and AQLs can be missing
         return question if new or not is_followup(question) else with_settings(question, old)
     if old_lot is None:
@@ -116,7 +117,7 @@ def combine_numbers(question: str, previous: dict) -> str | None:
     if counts and (OPENER.search(question.strip()) or asks_for_verdict(question)):
         return verdict_question(old_lot, {**old_counts, **counts}, extra)
     if new and changes_settings(question):
-        return verdict_question(old_lot, old_counts, extra) if old_counts else sample_question(old_lot, extra)
+        return verdict_question(old_lot, old_counts, extra) if judge_again else sample_question(old_lot, extra)
     if old_counts and re.match(r"(?:ok(?:ay)?|and|but|so)?[\s,]*why\b", question, re.I):
         return previous["question"]       # the verdict lists its reasons
     return None
