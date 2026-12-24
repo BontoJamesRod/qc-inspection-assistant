@@ -52,8 +52,47 @@ check("counts after a rule question: the model doesn't touch them",
       complete("6 major and 11 minor, does it pass?", RULE), "6 major and 11 minor, does it pass?")
 check("a question with its own lot is left alone", complete("And how many do I sample for a lot of 900?", VERDICT),
       "And how many do I sample for a lot of 900?")
-check("level III is passed on, so it gets refused",
-      answer_sample_plan(complete("What about level III?", SAMPLE))["answered"], False)
+check("level III is passed on", complete("What about level III?", SAMPLE),
+      "How many units do I sample for a lot of 600 units at inspection level III?")
+check("level III is calculated", "sample 125 units" in answer_sample_plan(complete("What about level III?", SAMPLE))["answer"], True)
+
+# The level and the AQLs stay until the user changes them
+STRICT = {"question": "Lot of 600 at AQL 1.5 for major with 5 major defects. Does it pass?", "answer": "**FAIL.**"}
+LEVEL3 = {"question": "How many units do I sample for a lot of 600 units at inspection level III?", "answer": "125"}
+UNCLEAR = {"question": "Lot of 600 at AQL 1.5 with 5 major defects. Does it pass?", "answer": followup.ASK_AQL_TYPE}
+NORMAL = {"question": "A lot of 600 had 3 major defects. Does it pass?", "answer": "**PASS.**"}
+
+
+def verdict(n: str, counts: str, extra: str = "") -> str:
+    return f"A lot of {n} units had {counts} defects{extra}. Does it pass?"
+
+
+AT = " at AQL 1.5 for major"
+for q, previous, want in [
+    ("And with 4 major?", STRICT, verdict("600", "4 major", AT)),
+    ("what about 2,000?", STRICT, verdict("2,000", "5 major", AT)),
+    ("And for a lot of 900?", STRICT, verdict("900", "5 major", AT)),
+    ("And a lot of 900 with 4 major?", STRICT, verdict("900", "4 major", AT)),
+    ("And how many do I sample for a lot of 900?", STRICT, "And how many do I sample for a lot of 900 at AQL 1.5 for major?"),
+    ("And at level III?", STRICT, verdict("600", "5 major", " at inspection level III, AQL 1.5 for major")),
+    ("And with AQL 2.5 for major?", STRICT, verdict("600", "5 major", " at AQL 2.5 for major")),
+    ("And with AQL 1.5 for major?", VERDICT, verdict("2,000", "1 major, 11 minor", AT)),
+    ("and 6 major at level III?", NORMAL, verdict("600", "6 major", " at inspection level III")),
+    ("What about 2,000?", LEVEL3, "How many units do I sample for a lot of 2,000 units at inspection level III?"),
+    ("level II", LEVEL3, "How many units do I sample for a lot of 600 units at inspection level II?"),
+    ("for major", UNCLEAR, verdict("600", "5 major", AT)),
+    ("And with tightened inspection?", NORMAL, verdict("600", "3 major", " at tightened inspection")),
+]:
+    check(f"settings are kept: {q}", complete(q, previous), want)
+for q in ["And with 4 major?", "what about 2,000?", "And for a lot of 900?"]:
+    check(f"an unclear AQL stays unclear: {q}", agent_answer(complete(q, UNCLEAR))["answer"].startswith(followup.ASK_AQL_TYPE), True)
+check("4 major at AQL 1.5 fails", agent_answer(complete("And with 4 major?", STRICT))["answer"].startswith("**FAIL.**"), True)
+check("6 major at level III passes", agent_answer(complete("and 6 major at level III?", NORMAL))["answer"].startswith("**PASS.**"), True)
+check("a question about a level is not a calculation", complete("What is level III?", SAMPLE), "What is level III?")
+model_says = "How many units do I sample for a lot of 600 units if it is urgent?"
+check("the model can't drop the level", complete("And if it is urgent?", LEVEL3),
+      "How many units do I sample for a lot of 600 units if it is urgent at inspection level III?")
+model_says = "MODEL"
 
 asked = agent_answer("6 major and 11 minor defects, does it pass?")
 check("without a lot size it asks", asked["answer"].startswith(followup.ASK_LOT), True)

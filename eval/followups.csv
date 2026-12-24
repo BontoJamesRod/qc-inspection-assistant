@@ -5,7 +5,7 @@ dev,"How many units do I sample for a lot of 2,000?",And if I found 6 major defe
 dev,"A lot of 2,000 had 0 critical, 6 major and 5 minor defects. Does it pass?",And with 11 minor?,calculator,**FAIL;major 6 found;minor 11 found,
 dev,"A lot of 2,000 had 0 critical, 6 major and 11 minor defects. Does it pass?",Why?,calculator,minor 11 found,
 dev,"6 major and 11 minor defects, does it pass?","2,000",calculator,"**FAIL;lot of 2,000",
-dev,How many units do I sample for a lot of 600?,What about level III?,calculator,level III,sample 80
+dev,How many units do I sample for a lot of 600?,What about level III?,calculator,level III;sample 125,sample 80
 dev,What counts as a broken seam?,And if it is shorter than 1 cm?,documents,minor,
 dev,How are stains classified on garments?,What about holes?,documents,major,
 dev,What is the maximum weight of an export carton?,Is it a major defect if it is heavier?,documents,major,
@@ -19,8 +19,8 @@ test,How many units do I sample for a lot of 400?,OK I found 1 critical defect,c
 test,"Lot of 5,000 with 3 major and 4 minor defects, pass or fail?",What if there were 11 major?,calculator,**FAIL;major 11 found;minor 4 found,
 test,"Lot of 5,000 with 12 major defects, pass or fail?",Why did it fail?,calculator,major 12 found,
 test,"0 critical, 3 major and 2 minor, can we ship?",The lot is 450 units,calculator,**PASS;lot of 450,
-test,How many units do I sample for a lot of 600?,And for 100?,calculator,281,sample 80
-test,"How many units do I sample for a lot of 2,000?",And with AQL 1.5 for major?,calculator,AQL 1.5,accept 7
+test,How many units do I sample for a lot of 600?,And for 100?,calculator,sample 20;general iso,sample 80
+test,"How many units do I sample for a lot of 2,000?",And with AQL 1.5 for major?,calculator,AQL 1.5;accept 5,accept 7
 test,What is a skipped stitch defect?,What if there is only one?,documents,minor,
 test,What moisture level is allowed in cartons for sea shipments?,What happens if it is above that?,documents,major|mold,
 test,How high is the carton drop test for cartons up to 10 kg?,And for heavier ones?,documents,61,

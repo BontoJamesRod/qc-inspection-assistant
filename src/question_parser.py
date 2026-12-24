@@ -65,19 +65,3 @@ def find_lot_size(question: str) -> tuple[int | None, bool]:
         if values:
             return (values.pop(), False) if len(values) == 1 else (None, True)
     return None, False
-
-
-def special_terms(question: str) -> str:
-    """Terms the calculators don't support, so the default table would be wrong."""
-    q = question.lower()
-    level = re.search(r"\blevel\s+(iii|i|1|3|s-?[1-4])\b", q)
-    if level:
-        return f"inspection level {level.group(1).upper()}"
-    defaults = {"critical": 0.0, "major": 2.5, "minor": 4.0}
-    for value in re.findall(r"\baql\s*(?:of\s*|=\s*|is\s*)?(\d+(?:\.\d+)?)", q):
-        if float(value) not in defaults.values():
-            return f"AQL {value}"
-    for value, name in re.findall(rf"\baql\s*(?:of\s*)?(\d+(?:\.\d+)?)\s*(?:for\s+)?{LEVEL}", q):
-        if float(value) != defaults[name]:
-            return f"AQL {value} for {name} defects"
-    return ""
